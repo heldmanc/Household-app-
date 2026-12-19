@@ -1,0 +1,175 @@
+// Frontend-Tests: jede Funktion der Oberfläche einmal im echten Browser.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const H = require('../logic.js');
+const { chromium, writePage, open, lastPublished, stateOf } = require('./helpers');
+
+let browser;
+test.before(async () => { browser = await chromium.launch(); });
+test.after(async () => { await browser.close(); });
+
+const fresh = () => writePage(H.buildDoc(H.defaultState()));
+
+test('Ohne Konto: Auswahl der Person, dann Wochenansicht mit allen Bereichen', async () => {
+  const { page, errors } = await open(browser, fresh(), { withPlatform: false });
+  await page.getByRole('button', { name: /Person A/ }).click();
+  assert.equal(await page.locator('section.area').count(), 8);
+  assert.match(await page.locator('.hello').textContent(), /Person A/);
+  assert.match(await page.locator('#save').textContent(), /nur auf diesem Gerät/);
+  assert.deepEqual(errors, []);
+});
+
+test('Pfote antippen hakt ab, zählt Punkte, Namens-Bubble macht rückgängig', async () => {
+  const { page, errors } = await open(browser, fresh());
+  await page.getByRole('button', { name: /Person A/ }).click();
+  const row = page.locator('[data-task="toilet"]');
+  await row.locator('.check').click();
+  assert.match(await row.locator('.frac').textContent(), /1\/2/);
+  assert.equal(await page.locator('.score .num').first().textContent(), '3', 'Toilette = 3 Punkte');
+  await row.locator('.check').click();
+  assert.equal(await row.getAttribute('class').then(c => c.includes('done')), true);
+  await row.locator('.stamp').first().click();
+  assert.match(await row.locator('.frac').textContent(), /1\/2/);
+  const s = stateOf(await lastPublished(page));
+  assert.equal(s.done.filter(x => x.t === 'toilet').length, 1);
+  assert.deepEqual(errors, []);
+});
+
+test('Anmeldung über Konto wird gespeichert und beim nächsten Öffnen erkannt', async () => {
+  const { page } = await open(browser, fresh(), { uid: 'uid-anna' });
+  await page.getByRole('button', { name: /Person B/ }).click();
+  const html = await lastPublished(page);
+  assert.equal(stateOf(html).people[1].uid, 'uid-anna');
+  const again = await open(browser, writePage(html, 'tmp-page2.html'), { uid: 'uid-anna' });
+  await again.page.waitForSelector('.band');
+  assert.match(await again.page.locator('.hello').textContent(), /Person B/);
+  // Andere Person sieht B als vergeben
+  const other = await open(browser, writePage(html, 'tmp-page3.html'), { uid: 'uid-ben' });
+  await other.page.waitForSelector('.gate');
+  assert.equal(await other.page.getByRole('button', { name: /Person B/ }).isDisabled(), true);
+});
+
+test('Zuständigkeit: „wer?“ wechselt, Bereich übernehmen setzt alle', async () => {
+  const { page } = await open(browser, fresh());
+  await page.getByRole('button', { name: /Person A/ }).click();
+  const who = page.locator('[data-claim="lunch"]');
+  await who.click(); assert.equal(await who.textContent(), 'P');
+  await page.locator('[data-take="kueche"]').click();
+  assert.equal(await page.locator('[data-take="kueche"]').textContent(), 'Meins');
+  const s = stateOf(await lastPublished(page));
+  assert.equal(s.claims.fridge, 'p1'); assert.equal(s.claims.lunch, 'p1');
+  await page.locator('[data-filter="mine"]').click();
+  assert.equal(await page.locator('section.area').count(), 2);
+});
+
+test('Einstellungen: Personen hinzufügen/umbenennen, Aufgaben anlegen/löschen', async () => {
+  const { page, errors } = await open(browser, fresh());
+  await page.getByRole('button', { name: /Person A/ }).click();
+  await page.locator('#settings').click();
+  await page.fill('#newperson', 'Oma');
+  await page.locator('#addperson').click();
+  await page.fill('#name-p1', 'Anna'); await page.locator('#name-p1').dispatchEvent('change');
+  await page.fill('#newtask', 'Spiegel putzen');
+  await page.selectOption('#newarea', 'bad'); await page.selectOption('#newfreq', 'x2');
+  await page.locator('#addtask').click();
+  await page.locator('[data-rmtask="paper"]').click();
+  await page.locator('#close').click();
+  assert.equal(await page.locator('.score').count(), 3);
+  assert.equal(await page.locator('[data-task="spiegel-putzen"]').count(), 1);
+  assert.equal(await page.locator('[data-task="paper"]').count(), 0);
+  const s = stateOf(await lastPublished(page));
+  assert.equal(s.people[0].name, 'Anna'); assert.equal(s.people[2].name, 'Oma');
+  assert.deepEqual(errors, []);
+});
+
+test('Woche wechseln: Abhaken in einer vergangenen Woche landet in dieser Woche', async () => {
+  const { page } = await open(browser, fresh());
+  await page.getByRole('button', { name: /Person A/ }).click();
+  const before = await page.locator('.week .lbl').textContent();
+  await page.locator('#prev').click();
+  assert.notEqual(await page.locator('.week .lbl').textContent(), before);
+  await page.locator('[data-task="shower"] .check').click();
+  const s = stateOf(await lastPublished(page));
+  const ws = H.addDays(H.weekStart(new Date()), -7);
+  assert.equal(s.done[0].d, H.ymd(H.addDays(ws, 6)));
+  await page.locator('#now').click();
+  assert.equal(await page.locator('.week .lbl').textContent(), before);
+});
+
+test('Sicherheit: eingeschleustes HTML in Namen wird nur als Text gezeigt', async () => {
+  let s = H.renamePerson(H.defaultState(), 'p1', '<img src=x onerror=alert(1)>');
+  s = H.addTask(s, 'bad', '<b>fett</b>', 'w');
+  const { page, errors } = await open(browser, writePage(H.buildDoc(s)));
+  await page.locator('.pcard').first().click();
+  assert.equal(await page.locator('.band img').count(), 0);
+  assert.match(await page.locator('.hello b').textContent(), /<img/);
+  assert.deepEqual(errors, []);
+});
+
+test('Mein Profil: Namen ändern, Emoji wählen, eigenes Bild hochladen', async () => {
+  const fs = require('fs'), path = require('path');
+  const png = path.join(__dirname, 'fixture-avatar.png');
+  fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+  const { page, errors } = await open(browser, fresh());
+  await page.getByRole('button', { name: /Person A/ }).click();
+  await page.locator('#profile').click();
+  await page.fill('#myname', 'Kiki'); await page.locator('#myname').dispatchEvent('change');
+  await page.locator('[data-emoji="🦊"]').click();
+  assert.match(await page.locator('.pbig').textContent(), /🦊/);
+  assert.match(await page.locator('.score').first().textContent(), /🦊/);
+  let s = stateOf(await lastPublished(page));
+  assert.equal(s.people[0].name, 'Kiki'); assert.equal(s.people[0].emoji, '🦊');
+  await page.setInputFiles('#pfile', png);
+  await page.waitForSelector('.pbig img.pic');
+  await page.waitForTimeout(900);
+  s = stateOf(await page.evaluate(() => window.__published.at(-1)));
+  assert.match(s.people[0].img, /^data:image\/png;base64,/);
+  assert.equal(s.people[0].emoji, undefined);
+  await page.locator('#pcat').click();
+  assert.equal(await page.locator('.pbig img.pic').count(), 0);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#overlay').count(), 0);
+  assert.match(await page.locator('.hello').textContent(), /Kiki/);
+  fs.unlinkSync(png);
+  assert.deepEqual(errors, []);
+});
+
+test('Aufwand: Punkte ändern wirkt sofort auf Punktestand, Symbole sichtbar', async () => {
+  const { page, errors } = await open(browser, fresh());
+  await page.getByRole('button', { name: /Person A/ }).click();
+  assert.match(await page.locator('[data-task="litter"] .tname').textContent(), /💩/);
+  assert.match(await page.locator('[data-area="katzen"] h2').textContent(), /🐱/);
+  await page.locator('[data-task="shower"] .check').click();
+  assert.equal(await page.locator('.score .num').first().textContent(), '3');
+  await page.locator('#cfg').click();
+  await page.selectOption('[data-min="shower"]', '45');           // 4 Punkte
+  await page.locator('[data-dis="shower"][data-v="3"]').click();   // unbeliebt → 5
+  assert.equal(await page.locator('[data-cfg="shower"] .badge').textContent(), '5 Pkt');
+  await page.locator('#cfgclose').click();
+  await page.locator('#settings').click();
+  await page.fill('#newicon', '🪞'); await page.fill('#newtask', 'Spiegel');
+  await page.selectOption('#newpts', '4'); await page.locator('#addtask').click();
+  await page.locator('#close').click();
+  assert.equal(await page.locator('.score .num').first().textContent(), '5');
+  assert.match(await page.locator('[data-task="spiegel"] .tname').textContent(), /🪞/);
+  assert.match(await page.locator('[data-task="spiegel"] .meta').textContent(), /4 Pkt/);
+  await page.locator('[data-take="bad"]').click();
+  assert.match(await page.locator('.fair').nth(1).textContent(), /Person A<\/b>|Person A ≈ [1-9]/);
+  const s = stateOf(await lastPublished(page));
+  assert.equal(s.tasks.find(t => t.id === 'shower').pts, 5);
+  assert.deepEqual(errors, []);
+});
+
+test('Konfigurator: Vorschlag wiederherstellen', async () => {
+  const { page, errors } = await open(browser, fresh());
+  await page.getByRole('button', { name: /Person A/ }).click();
+  await page.locator('#cfg').click();
+  await page.locator('[data-dis="litter"][data-v="1"]').click();
+  assert.equal(await page.locator('[data-cfg="litter"] .badge').textContent(), '1 Pkt');
+  await page.locator('#cfgreset').click();
+  assert.equal(await page.locator('[data-cfg="litter"] .badge').textContent(), '2 Pkt');
+  assert.equal(await page.locator('[data-dis="litter"][data-v="3"]').getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#overlay').count(), 0);
+  assert.deepEqual(errors, []);
+});

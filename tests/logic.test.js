@@ -1,0 +1,349 @@
+// Logik-/"Backend"-Tests: Datenmodell, Rhythmen, Speichern. Ausführen: node --test tests/
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const H = require('../logic.js');
+
+const MON = new Date(2026, 11, 14); // Mo 14.12.2026
+const task = (s, id) => s.tasks.find(t => t.id === id);
+
+test('Woche beginnt am Montag, auch über den Jahreswechsel', () => {
+  assert.equal(H.ymd(H.weekStart(new Date(2026, 11, 19))), '2026-12-14');
+  assert.equal(H.ymd(H.weekStart(new Date(2026, 11, 20))), '2026-12-14'); // Sonntag
+  assert.equal(H.ymd(H.weekStart(new Date(2027, 0, 1))), '2026-12-28');
+  assert.equal(H.isoWeek(MON), 51);
+  assert.equal(H.isoWeek(new Date(2027, 0, 4)), 1);
+});
+
+test('Standardliste enthält alle besprochenen Bereiche und Aufgaben', () => {
+  const s = H.defaultState();
+  assert.equal(s.areas.length, 8);
+  for (const id of ['litter', 'fountain', 'toilet', 'laundry', 'glass', 'lunch', 'dinner', 'shop', 'dw-out', 'towels'])
+    assert.ok(task(s, id), id + ' fehlt');
+  assert.equal(task(s, 'fountain').freq, 'e2w');
+  assert.equal(task(s, 'toilet').freq, 'x2');
+  assert.equal(task(s, 'litter').freq, 'daily');
+  s.tasks.forEach(t => assert.ok(s.areas.some(a => a.id === t.area), 'Bereich zu ' + t.id));
+  assert.equal(new Set(s.tasks.map(t => t.id)).size, s.tasks.length, 'IDs eindeutig');
+});
+
+test('Zähl-Aufgaben: 2× pro Woche ist erst nach zwei Erledigungen fertig', () => {
+  let s = H.defaultState();
+  const t = task(s, 'toilet');
+  assert.deepEqual([H.taskStatus(s, t, MON).n, H.taskStatus(s, t, MON).open], [0, true]);
+  s = H.addDone(s, 'toilet', 'p1', '2026-12-15');
+  assert.equal(H.taskStatus(s, t, MON).open, true);
+  s = H.addDone(s, 'toilet', 'p2', '2026-12-18');
+  const st = H.taskStatus(s, t, MON);
+  assert.equal(st.n, 2); assert.equal(st.complete, true); assert.equal(st.open, false);
+});
+
+test('Erledigungen anderer Wochen zählen nicht', () => {
+  let s = H.addDone(H.defaultState(), 'shower', 'p1', '2026-12-13'); // Sonntag davor
+  assert.equal(H.taskStatus(s, task(s, 'shower'), MON).complete, false);
+});
+
+test('Intervall-Aufgaben: alle 2 Wochen fällig, dazwischen nicht', () => {
+  let s = H.defaultState();
+  const t = task(s, 'fountain');
+  assert.equal(H.taskStatus(s, t, MON).due, true, 'noch nie gemacht = fällig');
+  s = H.addDone(s, 'fountain', 'p2', '2026-12-16');
+  assert.equal(H.taskStatus(s, t, MON).complete, true);
+  const next = H.addDays(MON, 7);
+  const st = H.taskStatus(s, t, next);
+  assert.equal(st.due, false); assert.equal(st.open, false); assert.equal(st.next, '2026-12-30');
+  assert.equal(H.taskStatus(s, t, H.addDays(MON, 14)).due, true);
+});
+
+test('Abhak-Datum bleibt in der angezeigten Woche', () => {
+  assert.equal(H.markDate(MON, new Date(2026, 11, 17)), '2026-12-17');
+  assert.equal(H.markDate(MON, new Date(2027, 0, 5)), '2026-12-20');
+  assert.equal(H.markDate(MON, new Date(2026, 10, 1)), '2026-12-14');
+});
+
+test('Rückgängig entfernt genau einen Eintrag', () => {
+  let s = H.defaultState();
+  s = H.addDone(s, 'litter', 'p1', '2026-12-15');
+  s = H.addDone(s, 'litter', 'p1', '2026-12-15');
+  s = H.removeDone(s, { t: 'litter', by: 'p1', d: '2026-12-15' });
+  assert.equal(s.done.length, 1);
+});
+
+test('Ungültige Eingaben werden abgelehnt', () => {
+  const s = H.defaultState();
+  assert.throws(() => H.addDone(s, 'gibtsnicht', 'p1', '2026-12-15'));
+  assert.throws(() => H.addDone(s, 'litter', 'p9', '2026-12-15'));
+  assert.throws(() => H.addTask(s, 'bad', '   ', 'w'));
+  assert.throws(() => H.addTask(s, 'bad', 'X', 'stündlich'));
+  assert.throws(() => H.addTask(s, 'dachboden', 'X', 'w'));
+});
+
+test('Zuständigkeit wechselt: niemand → ich → andere → niemand', () => {
+  let s = H.addPerson(H.defaultState(), 'Gast');
+  const seq = [];
+  for (let i = 0; i < 4; i++) { s = H.cycleClaim(s, 'lunch', 'p2'); seq.push(s.claims.lunch); }
+  assert.deepEqual(seq, ['p2', 'p1', 'p3', undefined]);
+});
+
+test('Ganzen Bereich übernehmen und wieder freigeben', () => {
+  let s = H.claimArea(H.defaultState(), 'kueche', 'p1');
+  assert.equal(H.areaOwner(s, 'kueche'), 'p1');
+  s.tasks.filter(t => t.area === 'kueche').forEach(t => assert.equal(s.claims[t.id], 'p1'));
+  s = H.claimArea(s, 'kueche', 'p1');
+  assert.equal(H.areaOwner(s, 'kueche'), undefined);
+});
+
+test('Aufgabe hinzufügen erzeugt eindeutige ID, Löschen räumt Verlauf auf', () => {
+  let s = H.addTask(H.defaultState(), 'bad', 'Spiegel putzen', 'w');
+  s = H.addTask(s, 'bad', 'Spiegel putzen', 'x2');
+  const ids = s.tasks.filter(t => t.name === 'Spiegel putzen').map(t => t.id);
+  assert.deepEqual(ids, ['spiegel-putzen', 'spiegel-putzen-2']);
+  s = H.addDone(s, 'spiegel-putzen', 'p2', '2026-12-15');
+  s = H.cycleClaim(s, 'spiegel-putzen', 'p2');
+  s = H.removeTask(s, 'spiegel-putzen');
+  assert.equal(s.done.some(x => x.t === 'spiegel-putzen'), false);
+  assert.equal('spiegel-putzen' in s.claims, false);
+});
+
+test('Punktestand pro Person: gewichtet nach Aufwand, nur diese Woche', () => {
+  let s = H.defaultState();
+  s = H.addDone(s, 'litter', 'p1', '2026-12-14');
+  s = H.addDone(s, 'litter', 'p2', '2026-12-15');
+  s = H.addDone(s, 'shower', 'p2', '2026-12-20');
+  s = H.addDone(s, 'shower', 'p1', '2026-12-21');
+  assert.deepEqual(H.scores(s, MON), { p1: 2, p2: 5 }, 'Punkte: Katzenklo 2 (unbeliebt), Dusche 3');
+  assert.deepEqual(H.counts(s, MON), { p1: 1, p2: 2 });
+});
+
+test('Filter: meine und offene Aufgaben', () => {
+  let s = H.cycleClaim(H.defaultState(), 'shop', 'p1');
+  s = H.addDone(s, 'shower', 'p1', '2026-12-15');
+  assert.equal(H.visible(s, task(s, 'shop'), MON, 'mine', 'p1'), true);
+  assert.equal(H.visible(s, task(s, 'shop'), MON, 'mine', 'p2'), false);
+  assert.equal(H.visible(s, task(s, 'shower'), MON, 'open', 'p1'), false);
+});
+
+test('Namen werden gekürzt und nie leer', () => {
+  let s = H.renamePerson(H.defaultState(), 'p1', '  ');
+  assert.equal(s.people[0].name, 'Person 1');
+  s = H.renamePerson(s, 'p2', 'Maximilian-Alexander-Ferdinand');
+  assert.equal(s.people[1].name.length, 20);
+});
+
+test('Anzahl Personen frei wählbar (1 bis 8)', () => {
+  let s = H.defaultState();
+  for (let i = 0; i < 6; i++) s = H.addPerson(s, 'P' + i);
+  assert.equal(s.people.length, 8);
+  assert.throws(() => H.addPerson(s, 'zu viel'));
+  assert.equal(new Set(s.people.map(p => p.id)).size, 8);
+  let one = H.removePerson(H.defaultState(), 'p2');
+  assert.throws(() => H.removePerson(one, 'p1'));
+});
+
+test('Person entfernen: Verlauf bleibt, Zuständigkeiten werden frei', () => {
+  let s = H.addDone(H.defaultState(), 'litter', 'p2', '2026-12-15');
+  s = H.cycleClaim(s, 'shop', 'p2');
+  s = H.removePerson(s, 'p2');
+  assert.equal(s.done.length, 1);
+  assert.equal('shop' in s.claims, false);
+  assert.equal(H.personName(s, 'p2'), 'Ehemalig');
+  const s2 = H.addPerson(s, 'Neu');
+  assert.notEqual(s2.people[1].id, 'p2', 'alte ID wird nie neu vergeben');
+});
+
+test('Anmelden: Konto wird mit genau einer Person verbunden', () => {
+  let s = H.login(H.defaultState(), 'p1', 'uid-anna');
+  assert.equal(H.personForUser(s, 'uid-anna').id, 'p1');
+  assert.throws(() => H.login(s, 'p1', 'uid-ben'), /anderen Konto/);
+  s = H.login(s, 'p2', 'uid-anna'); // Wechsel
+  assert.equal(H.personForUser(s, 'uid-anna').id, 'p2');
+  assert.equal(s.people[0].uid, undefined);
+  s = H.logout(s, 'uid-anna');
+  assert.equal(H.personForUser(s, 'uid-anna'), null);
+});
+
+test('Gespeichertes Dokument: Rundreise und Schutz vor eingeschleustem HTML', () => {
+  let s = H.renamePerson(H.defaultState(), 'p1', '</script><b>x');
+  s = H.addTask(s, 'bad', '<img src=x onerror=alert(1)>', 'w');
+  const doc = H.buildDoc(s);
+  assert.ok(doc.startsWith('<!DOCTYPE html>'));
+  assert.equal((doc.match(/<\/script>/g) || []).length, 3, 'kein vorzeitiges Script-Ende');
+  const json = doc.match(/<script id="state" type="application\/json">([\s\S]*?)<\/script>/)[1];
+  assert.deepEqual(H.readState(json), s);
+});
+
+test('Kaputter Speicher fällt auf die Standardliste zurück', () => {
+  assert.equal(H.readState('{kaputt').tasks.length, H.defaultState().tasks.length);
+  assert.equal(H.readState('{"x":1}').tasks.length, H.defaultState().tasks.length);
+});
+
+test('Profilbild: Emoji oder eigenes Bild, sonst Katze', () => {
+  let s = H.setAvatar(H.defaultState(), 'p1', { emoji: '🦊' });
+  assert.equal(s.people[0].emoji, '🦊');
+  s = H.setAvatar(s, 'p1', { img: 'data:image/png;base64,iVBORw0KGgo=' });
+  assert.equal(s.people[0].emoji, undefined, 'Bild ersetzt Emoji');
+  assert.ok(s.people[0].img);
+  s = H.setAvatar(s, 'p1', null);
+  assert.equal(s.people[0].img, undefined);
+  assert.throws(() => H.setAvatar(s, 'p1', { emoji: '' }));
+  assert.throws(() => H.setAvatar(s, 'p1', { emoji: '<b>' }));
+  assert.throws(() => H.setAvatar(s, 'p1', { img: 'javascript:alert(1)' }));
+  assert.throws(() => H.setAvatar(s, 'p1', { img: 'data:image/svg+xml;base64,PHN2Zz4=' }), /Nur PNG/);
+  assert.throws(() => H.setAvatar(s, 'p1', { img: 'data:image/png;base64,' + 'A'.repeat(H.MAX_IMG) }), /zu groß/);
+  assert.throws(() => H.setAvatar(s, 'p9', null));
+});
+
+test('Nach Bedarf (Spülmaschine ausräumen): zählt pro Person, nie „offen“', () => {
+  let s = H.defaultState();
+  const t = task(s, 'dw-out');
+  assert.equal(t.freq, 'need');
+  ['p1', 'p1', 'p2', 'p1'].forEach((p, i) => { s = H.addDone(s, 'dw-out', p, '2026-12-1' + (5 + (i % 2))); });
+  const st = H.taskStatus(s, t, MON);
+  assert.equal(st.kind, 'need'); assert.equal(st.n, 4);
+  assert.deepEqual(st.tally, { p1: 3, p2: 1 });
+  assert.equal(st.open, false);
+  assert.equal(H.visible(s, t, MON, 'open', 'p1'), false);
+});
+
+test('Alltag: Picnic einmal pro Woche, allgemeines Planen dabei', () => {
+  const s = H.defaultState();
+  assert.equal(task(s, 'shop').name, 'Picnic-Bestellung aufgeben');
+  assert.equal(task(s, 'shop').freq, 'w');
+  assert.equal(task(s, 'plan-all').freq, 'w');
+});
+
+test('Migration v1 → v2: alte Speicherstände werden angehoben, Verlauf bleibt', () => {
+  const old = H.defaultState();
+  old.v = 1;
+  old.tasks = old.tasks.filter(t => t.id !== 'plan-all').map(t =>
+    t.id === 'dw-out' ? { ...t, freq: 'daily', note: undefined } : t.id === 'shop' ? { ...t, name: 'Einkaufen gehen', freq: 'x2' } : t);
+  old.done.push({ t: 'shop', by: 'p1', d: '2026-12-15' });
+  const s = H.readState(JSON.stringify(old));
+  assert.equal(s.v, 3, 'läuft bis zur aktuellen Version durch');
+  assert.equal(task(s, 'dw-out').freq, 'need');
+  assert.equal(task(s, 'shop').freq, 'w');
+  assert.ok(task(s, 'plan-all'));
+  assert.equal(s.done.length, 1);
+  assert.equal(H.readState(JSON.stringify(s)).tasks.length, s.tasks.length, 'zweimal laden ändert nichts');
+});
+
+test('Aufwandspunkte: jede Standardaufgabe hat 1–5 Punkte, änderbar', () => {
+  let s = H.defaultState();
+  s.tasks.forEach(t => assert.ok(t.pts >= 1 && t.pts <= 5, t.id));
+  s = H.setPts(s, 'litter', 2);
+  assert.equal(H.taskPts(task(s, 'litter')), 2);
+  assert.throws(() => H.setPts(s, 'litter', 6));
+  assert.throws(() => H.setPts(s, 'litter', 1.5));
+  assert.equal(H.addTask(s, 'bad', 'Spiegel', 'w', 4).tasks.at(-1).pts, 4);
+  assert.throws(() => H.addTask(s, 'bad', 'Spiegel', 'w', 0));
+});
+
+test('Wochenlast: Rhythmus × Punkte, faire Übersicht beim Übernehmen', () => {
+  const s0 = H.defaultState();
+  assert.equal(H.weeklyLoad(task(s0, 'litter')), 14);       // täglich × 2
+  assert.equal(H.weeklyLoad(task(s0, 'toilet')), 6);        // 2× × 3
+  assert.equal(H.weeklyLoad(task(s0, 'fountain')), 1);      // alle 2 Wochen × 2
+  assert.equal(H.weeklyLoad(task(s0, 'dw-out')), 7);        // nach Bedarf, geschätzt 7×
+  let s = H.claimArea(s0, 'katzen', 'p1');
+  const load = H.claimedLoad(s);
+  assert.equal(load.p1, H.areaLoad(s, 'katzen'));
+  assert.equal(load.p2, 0);
+  const total = s.tasks.reduce((n, t) => n + H.weeklyLoad(t), 0);
+  assert.ok(Math.abs(load.p1 + load.p2 + load.frei - total) < 1e-9);
+});
+
+test('Gelöschte Aufgabe im Verlauf zählt mit 1 Punkt', () => {
+  let s = H.addDone(H.defaultState(), 'shower', 'p1', '2026-12-15');
+  s.tasks = s.tasks.filter(t => t.id !== 'shower');
+  assert.equal(H.scores(s, MON).p1, 1);
+});
+
+test('Migration v2 → v3: Punkte werden ergänzt', () => {
+  const old = H.defaultState(); old.v = 2; old.tasks.forEach(t => delete t.pts);
+  old.tasks.push({ id: 'eigene', area: 'bad', name: 'Eigene', freq: 'w' });
+  const s = H.readState(JSON.stringify(old));
+  assert.equal(s.v, 3); assert.equal(task(s, 'floor-lr').pts, 4); assert.equal(task(s, 'eigene').pts, 2);
+});
+
+test('Symbole: jede Standardaufgabe und jeder Bereich hat ein Emoji, eigene Aufgaben auch', () => {
+  const s = H.defaultState();
+  s.tasks.forEach(t => assert.notEqual(H.taskIcon(t), '✨', t.id + ' ohne eigenes Symbol'));
+  s.areas.forEach(a => assert.notEqual(H.areaIcon(a), '🏠', a.id));
+  const s2 = H.addTask(s, 'bad', 'Spiegel', 'w', 1, '🪞');
+  assert.equal(H.taskIcon(s2.tasks.at(-1)), '🪞');
+  assert.equal(H.taskIcon(H.addTask(s, 'bad', 'Spiegel', 'w', 1).tasks.at(-1)), '✨');
+  assert.throws(() => H.addTask(s, 'bad', 'X', 'w', 1, '<script>'));
+});
+
+test('4-Wochen-Bilanz summiert Punkte über mehrere Wochen', () => {
+  let s = H.addDone(H.defaultState(), 'shower', 'p1', '2026-11-24');
+  s = H.addDone(s, 'shower', 'p1', '2026-12-15');
+  s = H.addDone(s, 'litter', 'p2', '2026-11-20'); // zu alt
+  assert.deepEqual(H.scoresRange(s, H.addDays(MON, -21), H.addDays(MON, 6)), { p1: 6, p2: 0 });
+});
+
+test('Gewichtungs-Vorschlag: Dauer + Unbeliebtheit', () => {
+  assert.equal(H.calcPts(5, 2), 1);
+  assert.equal(H.calcPts(60, 2), 5);
+  assert.equal(H.calcPts(60, 3), 5, 'nie über 5');
+  assert.equal(H.calcPts(5, 1), 1, 'nie unter 1');
+  assert.equal(H.calcPts(15, 3), 3);
+  assert.equal(H.calcPts(30, 1), 2);
+  assert.throws(() => H.calcPts(20, 2));
+  assert.throws(() => H.calcPts(15, 4));
+  const s = H.defaultState();
+  assert.equal(task(s, 'litter').pts, 2, 'Katzenklo: kurz, aber unbeliebt');
+  assert.equal(task(s, 'win-lr').pts, 5);
+  assert.equal(task(s, 'plan-all').pts, 2, 'Planen zählt sichtbar mit');
+});
+
+test('Konfigurator: Dauer/Beliebtheit ändern berechnet Punkte neu, Vorschlag wiederherstellen', () => {
+  let s = H.setEffort(H.defaultState(), 'shower', { min: 45 });
+  assert.equal(task(s, 'shower').pts, 4);
+  s = H.setEffort(s, 'shower', { dislike: 3 });
+  assert.equal(task(s, 'shower').pts, 5);
+  assert.deepEqual(H.taskEffort(task(s, 'shower')), { min: 45, dislike: 3 });
+  s = H.addTask(s, 'bad', 'Spiegel', 'w', 2);
+  s = H.setEffort(s, 'spiegel', { min: 5, dislike: 1 });
+  s = H.resetEffort(s);
+  assert.equal(task(s, 'shower').pts, 3);
+  assert.equal(task(s, 'spiegel').pts, 1, 'eigene Aufgabe bleibt');
+  assert.deepEqual(H.taskEffort(task(H.defaultState(), 'litter')), { min: 5, dislike: 3 });
+});
+
+test('Kachel antippen: wöchentlich = an/aus, eigener Stempel wird wieder entfernt', () => {
+  let r = H.tapTask(H.defaultState(), 'shower', 'p1', '2026-12-15', MON);
+  assert.equal(r.action, 'add');
+  r = H.tapTask(r.state, 'shower', 'p1', '2026-12-16', MON);
+  assert.equal(r.action, 'remove');
+  assert.equal(r.state.done.length, 0, 'wieder leer');
+  r = H.tapTask(r.state, 'shower', 'p2', '2026-12-15', MON);
+  const other = H.tapTask(r.state, 'shower', 'p1', '2026-12-15', MON);
+  assert.equal(other.action, 'none', 'fremden Stempel nicht löschen');
+  assert.equal(other.by, 'p2');
+});
+
+test('Kachel antippen: 2× pro Woche füllt bis 2, dann nimmt es den eigenen zurück', () => {
+  let s = H.defaultState();
+  s = H.tapTask(s, 'toilet', 'p1', '2026-12-15', MON).state;
+  s = H.tapTask(s, 'toilet', 'p2', '2026-12-16', MON).state;
+  const r = H.tapTask(s, 'toilet', 'p1', '2026-12-17', MON);
+  assert.equal(r.action, 'remove');
+  assert.deepEqual(r.state.done.map(x => x.by), ['p2']);
+});
+
+test('Kachel antippen: täglich = ein Stempel pro Tag, Antippen am selben Tag nimmt ihn zurück', () => {
+  let r = H.tapTask(H.defaultState(), 'litter', 'p1', '2026-12-15', MON);
+  r = H.tapTask(r.state, 'litter', 'p1', '2026-12-16', MON);
+  assert.equal(r.state.done.length, 2);
+  r = H.tapTask(r.state, 'litter', 'p1', '2026-12-16', MON);
+  assert.equal(r.action, 'remove'); assert.equal(r.state.done.length, 1);
+  r = H.tapTask(r.state, 'litter', 'p2', '2026-12-15', MON);
+  assert.equal(r.action, 'none');
+});
+
+test('Kachel antippen: Spülmaschine nach Bedarf stempelt beliebig oft, auch mehrmals am Tag', () => {
+  let s = H.defaultState();
+  for (const p of ['p1', 'p1', 'p2', 'p1']) s = H.tapTask(s, 'dw-out', p, '2026-12-15', MON).state;
+  assert.equal(s.done.length, 4);
+  assert.deepEqual(H.taskStatus(s, task(s, 'dw-out'), MON).tally, { p1: 3, p2: 1 });
+});
