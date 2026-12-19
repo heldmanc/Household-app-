@@ -219,8 +219,8 @@
     return `<div class="task ${st.complete ? 'done' : ''} ${rest ? 'rest' : ''}" data-task="${esc(t.id)}">
       <button class="check ${st.complete ? 'full' : ''}" data-do="${esc(t.id)}" aria-label="${esc(t.name)} erledigt">${PAW}${frac}</button>
       <div><div class="tname"><span class="ico" aria-hidden="true">${esc(H.taskIcon(t))}</span>${esc(t.name)}</div><div class="meta">${esc(meta)}</div>${t.note ? `<div class="note">${esc(t.note)}</div>` : ''}${extra}${entries}</div>
-      <button class="who ${claim !== undefined ? 'set' : ''}" data-claim="${esc(t.id)}" style="${claim !== undefined ? 'background:' + color(claim) + ';border-color:' + color(claim) : ''}"
-        aria-label="Zuständig: ${claim !== undefined ? esc(H.personName(state, claim)) : 'niemand'}. Antippen zum Wechseln" title="Wer kümmert sich?">${claim !== undefined ? esc(initial(claim)) : 'wer?'}</button></div>`;
+      ${st.kind === 'need' ? `<button class="who" data-stamp="${esc(t.id)}" aria-label="Ich habe ${esc(t.name)} gemacht" title="Ich hab's gemacht">wer?</button></div>` : `<button class="who ${claim !== undefined ? 'set' : ''}" data-claim="${esc(t.id)}" style="${claim !== undefined ? 'background:' + color(claim) + ';border-color:' + color(claim) : ''}"
+        aria-label="Zuständig: ${claim !== undefined ? esc(H.personName(state, claim)) : 'niemand'}. Antippen zum Wechseln" title="Wer kümmert sich?">${claim !== undefined ? esc(initial(claim)) : 'wer?'}</button></div>`}`;
   }
 
   function main() {
@@ -343,6 +343,13 @@
     if (d.login) return doLogin(d.login);
     if (d.do) return tap(d.do);
     if (d.undo) return act(() => H.removeDone(state, JSON.parse(d.undo)), 'Rückgängig gemacht');
+    if (d.stamp) { // „wer?“ bei nach-Bedarf-Aufgaben: kurz meinen Namen zeigen, dann Stempel setzen, Knopf wieder leer
+      if (b.disabled) return;
+      b.disabled = true; b.classList.add('set'); b.style.background = color(me); b.style.borderColor = color(me);
+      b.innerHTML = avatar(me, 30);
+      setTimeout(() => tap(d.stamp), 900);
+      return;
+    }
     if (d.claim) return act(() => H.cycleClaim(state, d.claim, me));
     if (d.take) return act(() => H.claimArea(state, d.take, me));
     if (d.filter) { ui.filter = d.filter; return render(); }

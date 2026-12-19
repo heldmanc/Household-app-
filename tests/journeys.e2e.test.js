@@ -129,3 +129,17 @@ test('Journey: ganze Kachel antippen setzt Stempel, nochmal antippen macht sie w
   assert.equal(await again.page.locator('.score .num').first().textContent(), '3');
   assert.deepEqual([...errors, ...again.errors], []);
 });
+
+test('Journey: Spülmaschine über „wer?“ mehrmals eintragen, Knopf wird danach wieder leer', async () => {
+  const { page, errors } = await open(browser, writePage(H.buildDoc(H.defaultState()), 'tmp-j10.html'));
+  await page.getByRole('button', { name: /Person A/ }).click();
+  const btn = () => page.locator('[data-stamp="dw-out"]');
+  await btn().click();
+  assert.equal(await btn().locator('svg, img, .emo').count() > 0, true, 'zeigt kurz mich');
+  await page.waitForFunction(() => document.querySelectorAll('[data-task="dw-out"] .stamp').length === 1);
+  assert.equal(await btn().textContent(), 'wer?', 'wieder leer');
+  await btn().click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-task="dw-out"] .stamp').length === 2);
+  assert.equal(await btn().textContent(), 'wer?');
+  assert.deepEqual(errors, []);
+});
