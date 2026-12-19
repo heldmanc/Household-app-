@@ -340,3 +340,26 @@ test('Stempel mit Uhrzeit: Reihenfolge stimmt, Verlauf neueste zuerst, gezielt e
   assert.ok(s.done.some(x => x.d === '2026-12-14'), 'Eintrag ohne Uhrzeit bleibt');
   assert.throws(() => H.addDone(s, 'dw-out', 'p1', '2026-12-15', '25:00'));
 });
+
+test('Datenbank: Stempel pro Person und Woche, Rundreise ohne Verlust', () => {
+  let s = H.defaultState();
+  s = H.addDone(s, 'dw-out', 'p1', '2026-12-15', '08:00');
+  s = H.addDone(s, 'dw-out', 'p2', '2026-12-15', '09:00');
+  s = H.addDone(s, 'shower', 'p1', '2026-12-21');
+  const docs = H.toStampDocs(s.done);
+  assert.deepEqual(Object.keys(docs).sort(), ['2026-12-14_p1', '2026-12-14_p2', '2026-12-21_p1']);
+  const back = H.fromStampDocs(Object.values(docs));
+  assert.deepEqual(back.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))), s.done.slice().sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+  assert.deepEqual(H.fromStampDocs([{ by: 'p1', items: [{ t: 'x', d: 'kaputt' }, null] }, null]), [], 'Müll wird ignoriert');
+});
+
+test('Datenbank: nur geänderte Dokumente werden geschrieben', () => {
+  const a = H.addDone(H.defaultState(), 'litter', 'p1', '2026-12-15');
+  let ch = H.dbChanges(a, H.addDone(a, 'litter', 'p2', '2026-12-16'));
+  assert.equal(ch.config, null, 'Stempel ändert die Konfiguration nicht');
+  assert.deepEqual(Object.keys(ch.stamps), ['2026-12-14_p2'], 'nur das Dokument von Person B');
+  ch = H.dbChanges(a, H.removeDone(a, { t: 'litter', by: 'p1', d: '2026-12-15' }));
+  assert.equal(ch.stamps['2026-12-14_p1'], null, 'leeres Dokument wird gelöscht');
+  ch = H.dbChanges(a, H.cycleClaim(a, 'shop', 'p1'));
+  assert.ok(ch.config); assert.deepEqual(ch.stamps, {});
+});

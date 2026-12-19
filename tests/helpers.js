@@ -12,12 +12,35 @@ function writePage(html, name = 'tmp-page.html') {
 }
 
 // Simuliert die Plattform: artifact.publish und user.id. uid = null → ohne Konto.
-function platformScript({ uid = 'uid-test', withPlatform = true } = {}) {
+function platformScript({ uid = 'uid-test', withPlatform = true, db = false, dbSeed = {} } = {}) {
   if (!withPlatform) return '';
   return `window.__published = [];
+  ${db ? `window.__dbStore = ${JSON.stringify(dbSeed)}; window.__dbWrites = 0;
+  ${mockDb.toString()}
+  window.__db = mockDb(window.__dbStore);` : 'window.__db = null;'}
   window.claude = { use: name => Promise.resolve(
     name === 'artifact' ? { publish: async html => { window.__published.push(html); } } :
+    name === 'db' ? window.__db :
     name === 'user' ? (${JSON.stringify(uid)} ? { id: async () => ${JSON.stringify(uid)} } : null) : null) };`;
+}
+
+// Kleine Nachbildung der Plattform-Datenbank (doc/collection, set/delete, onSnapshot live)
+function mockDb(store) {
+  const subs = [];
+  const meta = { fromCache: false, hasPendingWrites: false };
+  const snapDoc = path => ({ id: path.split('/').pop(), exists: path in store, data: () => store[path] && JSON.parse(JSON.stringify(store[path])), metadata: meta });
+  const inColl = (c, p) => p.startsWith(c + '/') && p.split('/').length === c.split('/').length + 1;
+  const snapColl = c => { const docs = Object.keys(store).filter(p => inColl(c, p)).sort().map(snapDoc); return { docs, size: docs.length, empty: !docs.length, metadata: meta, docChanges: () => [] }; };
+  const notify = () => subs.forEach(s => setTimeout(() => s()));
+  const doc = path => ({ id: path.split('/').pop(), path,
+    get: async () => snapDoc(path),
+    set: async body => { if (typeof body !== 'object' || Array.isArray(body)) throw { code: 'invalid_argument' }; store[path] = JSON.parse(JSON.stringify(body)); window.__dbWrites++; notify(); },
+    delete: async () => { delete store[path]; window.__dbWrites++; notify(); },
+    onSnapshot: next => { const f = () => next(snapDoc(path)); subs.push(f); setTimeout(f); return () => {}; } });
+  const collection = c => ({ path: c, doc: id => doc(c + '/' + (id || Math.random().toString(36).slice(2))),
+    get: async () => snapColl(c),
+    onSnapshot: next => { const f = () => next(snapColl(c)); subs.push(f); setTimeout(f); return () => {}; } });
+  return { doc, collection };
 }
 
 async function open(browser, url, opts = {}) {
@@ -49,4 +72,9 @@ async function stamp(page, taskId) {
   await page.waitForFunction(([s, n]) => document.querySelectorAll(s).length > n, [sel, before]);
 }
 
-module.exports = { stamp, chromium, writePage, open, lastPublished, stateOf, ROOT };
+async function dbStore(page) {
+  await page.waitForTimeout(300);
+  return page.evaluate(() => JSON.parse(JSON.stringify(window.__dbStore)));
+}
+
+module.exports = { stamp, dbStore, chromium, writePage, open, lastPublished, stateOf, ROOT };

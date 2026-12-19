@@ -477,10 +477,47 @@
     return s;
   }
 
+  // ---------- Datenbank-Abbildung ----------
+  // config/main: Personen, Bereiche, Aufgaben, Zuständigkeiten.
+  // stamps/<Wochenstart>_<Person>: alle Stempel einer Person in einer Woche.
+  // So schreibt jede Person nur ihre eigenen Wochen-Dokumente; nichts überschreibt sich gegenseitig.
+  function configOf(state) {
+    return { v: state.v, people: state.people, areas: state.areas, tasks: state.tasks, claims: state.claims };
+  }
+  const stampKey = e => ymd(weekStart(parseYmd(e.d))) + '_' + e.by;
+  function toStampDocs(done) {
+    const out = {};
+    done.forEach(e => {
+      const k = stampKey(e);
+      if (!out[k]) out[k] = { by: e.by, w: k.split('_')[0], items: [] };
+      const it = { t: e.t, d: e.d };
+      if (e.at) it.at = e.at;
+      out[k].items.push(it);
+    });
+    return out;
+  }
+  function fromStampDocs(docs) {
+    const done = [];
+    docs.forEach(doc => (doc && Array.isArray(doc.items) ? doc.items : []).forEach(it => {
+      if (it && typeof it.t === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(it.d)) done.push(it.at ? { t: it.t, by: doc.by, d: it.d, at: it.at } : { t: it.t, by: doc.by, d: it.d });
+    }));
+    return done;
+  }
+  // Was muss nach einer Änderung geschrieben werden? config: neues Objekt oder null; stamps: {key: body | null (= löschen)}
+  function dbChanges(prev, next) {
+    const ch = { config: null, stamps: {} };
+    if (JSON.stringify(configOf(prev)) !== JSON.stringify(configOf(next))) ch.config = clone(configOf(next));
+    const a = toStampDocs(prev.done), b = toStampDocs(next.done);
+    new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => {
+      if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) ch.stamps[k] = b[k] || null;
+    });
+    return ch;
+  }
+
   const api = {
     FREQ, AREAS, defaultState, ymd, parseYmd, addDays, weekStart, daysBetween, isoWeek,
     doneIn, taskStatus, markDate, tapTask, history, addDone, removeDone, cycleClaim, areaOwner, claimArea,
-    addTask, removeTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate
+    addTask, removeTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate, configOf, toStampDocs, fromStampDocs, dbChanges
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HH = api;

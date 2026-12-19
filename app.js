@@ -133,10 +133,57 @@
   }
 
   // ---------- Speichern (geteilt) ----------
+  // ---------- Datenbank (geteilt, live) ----------
+  let db = null, dbReady = false, cfgLoaded = false, stampsLoaded = false, pendingRender = false;
+  const queues = {};
+  // Ein Schreibvorgang nach dem anderen pro Dokument
+  function write(path, body) {
+    queues[path] = (queues[path] || Promise.resolve()).then(() => body ? db.doc(path).set(body) : db.doc(path).delete());
+    return queues[path];
+  }
+  async function persist(prev, next) {
+    const ch = H.dbChanges(prev, next);
+    const jobs = [];
+    if (ch.config) jobs.push(write('config/main', ch.config));
+    Object.entries(ch.stamps).forEach(([k, body]) => jobs.push(write('stamps/' + k, body)));
+    if (!jobs.length) return;
+    saveState = 'pending'; setSave();
+    try { await Promise.all(jobs); saveState = 'saved'; }
+    catch (e) { saveState = e && e.code === 'invalid_argument' ? 'readonly' : e && e.code === 'quota_exceeded' ? 'full' : 'error'; }
+    setSave();
+  }
+  // Neu zeichnen, außer jemand tippt gerade in ein Feld (dann nach dem Verlassen)
+  function liveRender() {
+    const a = document.activeElement;
+    if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) { if (!pendingRender) { pendingRender = true; a.addEventListener('blur', () => { pendingRender = false; render(); }, { once: true }); } return; }
+    render();
+  }
+  function connectDb(d) {
+    db = d;
+    const timer = setTimeout(() => { if (!dbReady) { saveState = 'slow'; setSave(); } }, 10000);
+    const ready = () => { if (cfgLoaded && stampsLoaded && !dbReady) { dbReady = true; clearTimeout(timer); saveState = 'saved'; setSave(); } };
+    db.doc('config/main').onSnapshot(snap => {
+      if (snap.exists) {
+        const c = snap.data();
+        state = H.readState(JSON.stringify({ ...c, done: state.done }));
+        if (uid) { const p = H.personForUser(state, uid); me = p ? p.id : null; }
+      }
+      if (!snap.metadata.fromCache) { cfgLoaded = true; ready(); }
+      liveRender();
+    }, () => { saveState = 'error'; setSave(); });
+    db.collection('stamps').onSnapshot(q => {
+      state = { ...state, done: H.fromStampDocs(q.docs.map(x => x.data())) };
+      if (!q.metadata.fromCache) { stampsLoaded = true; ready(); }
+      liveRender();
+    }, () => { saveState = 'error'; setSave(); });
+  }
+
   function commit(next, msg) {
+    const prev = state;
     state = next;
     render();
     if (msg) toast(msg);
+    if (db) { persist(prev, next); return; }
     if (!artifact) { saveState = 'local'; setSave(); return; }
     saveState = 'pending'; setSave();
     clearTimeout(saveTimer);
@@ -148,7 +195,7 @@
   }
   function setSave() {
     const el = $('#save'); if (!el) return;
-    el.textContent = { idle: '', pending: 'speichert …', saved: 'gespeichert', local: 'nur auf diesem Gerät, wird nicht geteilt', readonly: 'nur Lesen: keine Bearbeitungsrechte', error: 'Speichern fehlgeschlagen, bitte nochmal' }[saveState];
+    el.textContent = { idle: '', pending: 'speichert …', saved: 'gespeichert', local: 'nur auf diesem Gerät, wird nicht geteilt', readonly: 'nur Lesen: keine Bearbeitungsrechte', error: 'Speichern fehlgeschlagen, bitte nochmal', full: 'Speicher voll', slow: 'Verbindung langsam, Daten evtl. nicht aktuell' }[saveState];
   }
   function act(fn, msg) {
     try { commit(fn(), msg); } catch (e) { toast(e.message || 'Hat nicht geklappt'); }
@@ -432,7 +479,10 @@
     render();
     const use = window.claude && window.claude.use;
     if (!use) { saveState = 'local'; setSave(); return; }
-    window.claude.use('artifact').then(a => { artifact = a; if (!a) { saveState = 'local'; setSave(); } }).catch(() => {});
+    window.claude.use('db').then(d => {
+      if (d) return connectDb(d);
+      return window.claude.use('artifact').then(a => { artifact = a; if (!a) { saveState = 'local'; setSave(); } });
+    }).catch(() => {});
     window.claude.use('user').then(async u => {
       if (!u) return;
       try { uid = await u.id(); } catch (e) { uid = null; }
