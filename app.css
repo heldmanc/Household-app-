@@ -1,8 +1,8 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#0f0e12);--ink:light-dark(#17151c,#f6f5f8);--soft:light-dark(#5d5966,#b4b0bd);
 --card:light-dark(#ffffff,#1b1a21);--line:light-dark(#e6e4ea,#34313d);--band:#17151c;--tux:light-dark(#17151c,#3a3744);
---sun:#d4f04a;--hot:#ff8fb1;
---coral:#ff8a7a;--tangerine:#ffa53d;--sky:#5fd0f3;--pink:#ff85b3;--lilac:#c2a2ff;--aqua:#3fd3c3;--sunc:#ffd84f;--lime:#a8dc5c}
+--sun:#e9c46a;--hot:#e9b949;
+--coral:#ff8a7a;--tangerine:#ffa53d;--sky:#5fd0f3;--pink:#e8a598;--lilac:#c2a2ff;--aqua:#3fd3c3;--sunc:#ffd84f;--lime:#a8dc5c}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
@@ -106,7 +106,7 @@ button{cursor:pointer}
 .row input,.row select{min-height:44px;border:2px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);font-size:16px;flex:1;min-width:120px}
 .btn{border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:800;background:var(--tux);color:#fff}
 .btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
-.btn.x{background:transparent;color:var(--hot);border:2px solid var(--line);width:44px;padding:0;font-size:20px}
+.btn.x{background:transparent;color:#c0392b;border:2px solid var(--line);width:44px;padding:0;font-size:20px}
 .mini{font-size:13.5px;color:var(--soft)}
 .tlist .row span{flex:1}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(140%);background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 18px 8px 8px;display:flex;align-items:center;gap:10px;font-weight:800;transition:transform .3s,visibility .3s;z-index:20;visibility:hidden}
@@ -133,3 +133,11 @@ footer{padding:0 0 40px;color:var(--soft);font-size:14px}
 .mood[aria-pressed=true]{border-color:var(--tux);background:var(--hot)}
 .badge{font-weight:800;background:var(--tux);color:#fff;border-radius:99px;padding:4px 10px;font-size:14px;min-width:58px;text-align:center}
 @media(max-width:600px){.cfg{grid-template-columns:minmax(0,1fr) auto;}.cfg .cname{grid-column:1/-1}}
+
+.owner{display:inline-flex;align-items:center;gap:6px;margin-top:4px;border:1.5px dashed var(--line);background:transparent;color:var(--soft);border-radius:99px;min-height:30px;padding:0 10px;font-size:12.5px;font-weight:800}
+.owner.set{border:1.5px solid var(--pc);color:var(--ink);padding-left:3px}
+
+.hist{list-style:none;padding:0;margin:10px 0 0}
+.hist li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.hist .hn{flex:1;display:grid}
+.stamp i{display:none}

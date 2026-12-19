@@ -310,40 +310,33 @@ test('Konfigurator: Dauer/Beliebtheit ändern berechnet Punkte neu, Vorschlag wi
   assert.deepEqual(H.taskEffort(task(H.defaultState(), 'litter')), { min: 5, dislike: 3 });
 });
 
-test('Kachel antippen: wöchentlich = an/aus, eigener Stempel wird wieder entfernt', () => {
-  let r = H.tapTask(H.defaultState(), 'shower', 'p1', '2026-12-15', MON);
-  assert.equal(r.action, 'add');
-  r = H.tapTask(r.state, 'shower', 'p1', '2026-12-16', MON);
-  assert.equal(r.action, 'remove');
-  assert.equal(r.state.done.length, 0, 'wieder leer');
-  r = H.tapTask(r.state, 'shower', 'p2', '2026-12-15', MON);
-  const other = H.tapTask(r.state, 'shower', 'p1', '2026-12-15', MON);
-  assert.equal(other.action, 'none', 'fremden Stempel nicht löschen');
-  assert.equal(other.by, 'p2');
-});
-
-test('Kachel antippen: 2× pro Woche füllt bis 2, dann nimmt es den eigenen zurück', () => {
+test('Einstempeln: jedes Antippen zählt, bei allen Rhythmen', () => {
   let s = H.defaultState();
-  s = H.tapTask(s, 'toilet', 'p1', '2026-12-15', MON).state;
-  s = H.tapTask(s, 'toilet', 'p2', '2026-12-16', MON).state;
-  const r = H.tapTask(s, 'toilet', 'p1', '2026-12-17', MON);
-  assert.equal(r.action, 'remove');
-  assert.deepEqual(r.state.done.map(x => x.by), ['p2']);
-});
-
-test('Kachel antippen: täglich = ein Stempel pro Tag, Antippen am selben Tag nimmt ihn zurück', () => {
-  let r = H.tapTask(H.defaultState(), 'litter', 'p1', '2026-12-15', MON);
-  r = H.tapTask(r.state, 'litter', 'p1', '2026-12-16', MON);
-  assert.equal(r.state.done.length, 2);
-  r = H.tapTask(r.state, 'litter', 'p1', '2026-12-16', MON);
-  assert.equal(r.action, 'remove'); assert.equal(r.state.done.length, 1);
-  r = H.tapTask(r.state, 'litter', 'p2', '2026-12-15', MON);
-  assert.equal(r.action, 'none');
+  for (const id of ['dinner', 'dinner', 'shower', 'shower', 'toilet', 'toilet', 'toilet'])
+    s = H.tapTask(s, id, 'p1', '2026-12-15', '12:00').state;
+  assert.equal(H.taskStatus(s, task(s, 'dinner'), MON).n, 2);
+  assert.equal(H.taskStatus(s, task(s, 'shower'), MON).n, 2);
+  assert.equal(H.taskStatus(s, task(s, 'toilet'), MON).n, 3);
+  assert.equal(H.scores(s, MON).p1, 2 * 3 + 2 * 3 + 3 * 3, 'jeder Stempel bringt Punkte');
+  assert.throws(() => H.tapTask(s, 'gibtsnicht', 'p1', '2026-12-15'));
 });
 
 test('Kachel antippen: Spülmaschine nach Bedarf stempelt beliebig oft, auch mehrmals am Tag', () => {
   let s = H.defaultState();
-  for (const p of ['p1', 'p1', 'p2', 'p1']) s = H.tapTask(s, 'dw-out', p, '2026-12-15', MON).state;
+  for (const p of ['p1', 'p1', 'p2', 'p1']) s = H.tapTask(s, 'dw-out', p, '2026-12-15').state;
   assert.equal(s.done.length, 4);
   assert.deepEqual(H.taskStatus(s, task(s, 'dw-out'), MON).tally, { p1: 3, p2: 1 });
+});
+
+test('Stempel mit Uhrzeit: Reihenfolge stimmt, Verlauf neueste zuerst, gezielt entfernen', () => {
+  let s = H.defaultState();
+  s = H.addDone(s, 'dw-out', 'p2', '2026-12-15', '19:30');
+  s = H.addDone(s, 'dw-out', 'p1', '2026-12-15', '08:05');
+  s = H.addDone(s, 'dw-out', 'p1', '2026-12-14');
+  assert.deepEqual(H.doneIn(s, 'dw-out', MON).map(x => x.at || '-'), ['-', '08:05', '19:30'], 'Woche chronologisch');
+  assert.deepEqual(H.history(s, 'dw-out').map(x => x.by + (x.at || '')), ['p219:30', 'p108:05', 'p1']);
+  s = H.removeDone(s, { t: 'dw-out', by: 'p1', d: '2026-12-15', at: '08:05' });
+  assert.equal(s.done.length, 2);
+  assert.ok(s.done.some(x => x.d === '2026-12-14'), 'Eintrag ohne Uhrzeit bleibt');
+  assert.throws(() => H.addDone(s, 'dw-out', 'p1', '2026-12-15', '25:00'));
 });

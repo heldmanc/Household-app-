@@ -41,4 +41,12 @@ async function lastPublished(page) {
 
 const stateOf = html => JSON.parse(html.match(/<script id="state" type="application\/json">([\s\S]*?)<\/script>/)[1]);
 
-module.exports = { chromium, writePage, open, lastPublished, stateOf, ROOT };
+// Einstempeln wie ein Nutzer: „wer?“ antippen und warten, bis der Stempel erscheint.
+async function stamp(page, taskId) {
+  const sel = `[data-task="${taskId}"] .stamp`;
+  const before = await page.locator(sel).count();
+  await page.locator(`[data-stamp="${taskId}"]`).click();
+  await page.waitForFunction(([s, n]) => document.querySelectorAll(s).length > n, [sel, before]);
+}
+
+module.exports = { stamp, chromium, writePage, open, lastPublished, stateOf, ROOT };

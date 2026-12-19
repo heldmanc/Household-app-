@@ -11,7 +11,7 @@
 
   const stateEl = $('#state');
   let state = H.readState(stateEl ? stateEl.textContent : '');
-  let ui = { off: 0, filter: 'all', settings: false, profile: false, cfg: false };
+  let ui = { off: 0, filter: 'all', settings: false, profile: false, cfg: false, detail: null };
   let me = null, uid = null, mode = 'local'; // mode: 'account' | 'local'
   let artifact = null, saveTimer = null, saveState = 'idle';
   const hot = window.claude && window.claude.hot;
@@ -23,53 +23,66 @@
   const fmt = d => `${d.getDate()}. ${MON[d.getMonth()]}`;
 
   // ---------- Katzen ----------
-  // Zwei Anime-Tuxedo-Katzen. Variante 'a' (Mochi): klassische weiße Blesse. Variante 'b' (Nori): fast ganz schwarz, nur ein kleines weißes Schnäuzchen.
+  // Zwei Tuxedo-Katzen im weichen, handgemalten Stil (Ghibli-artig, eher natürlich als Comic).
+  // Mochi ('a'): klassische weiße Blesse, weiße Brust und Pfoten. Nori ('b'): fast ganz schwarz, nur ein kleiner weißer Fleck am Kinn.
   let gid = 0;
+  const FUR = '#1e1d22', FUR2 = '#34323b', CREAM = '#f3efe6';
   function catFace(v, eye) {
     const k = 'g' + (gid++);
     const white = v === 'a'
-      ? '<path d="M50 30 C45 42 33 52 30 64 C28 80 40 88 50 88 C60 88 72 80 70 64 C67 52 55 42 50 30Z" fill="#fff"/>'
-      : '<path d="M41 70 C41 64 59 64 59 70 C59 78 41 78 41 70Z" fill="#fff"/><ellipse cx="50" cy="86" rx="7" ry="3.5" fill="#fff"/>';
-    const mouthC = v === 'a' ? '#17151c' : '#17151c';
-    return `<defs><radialGradient id="${k}" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#fff7b0"/><stop offset=".55" stop-color="${eye}"/><stop offset="1" stop-color="#3f7a2a"/></radialGradient>
-      <radialGradient id="${k}s" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#3a3644"/><stop offset="1" stop-color="#111015"/></radialGradient></defs>
-      <path d="M14 46 C10 30 12 14 16 8 C22 10 32 18 38 24 C46 22 54 22 62 24 C68 18 78 10 84 8 C88 14 90 30 86 46 C92 58 92 74 82 84 C72 94 60 96 50 96 C40 96 28 94 18 84 C8 74 8 58 14 46Z" fill="url(#${k}s)"/>
-      <path d="M20 14 C24 18 29 22 32 26 L22 34 C20 28 19 20 20 14Z M80 14 C76 18 71 22 68 26 L78 34 C80 28 81 20 80 14Z" fill="#ff9fbd"/>
+      ? `<path d="M50 34 C46 44 38 54 35 62 C31 74 38 86 50 86 C62 86 69 74 65 62 C62 54 54 44 50 34Z" fill="url(#${k}w)"/>`
+      : `<path d="M44 78 C45 74 55 74 56 78 C55 82 45 82 44 78Z" fill="url(#${k}w)"/>`;
+    return `<defs>
+      <radialGradient id="${k}f" cx=".45" cy=".35" r=".75"><stop offset="0" stop-color="${FUR2}"/><stop offset="1" stop-color="${FUR}"/></radialGradient>
+      <linearGradient id="${k}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${CREAM}"/></linearGradient>
+      <radialGradient id="${k}e" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#f4e7a1"/><stop offset=".6" stop-color="${eye}"/><stop offset="1" stop-color="#5d6b2c"/></radialGradient></defs>
+      <path d="M18 50 C16 40 17 26 20 14 C27 18 34 25 38 30 C45 28 55 28 62 30 C66 25 73 18 80 14 C83 26 84 40 82 50 C86 62 82 76 72 84 C64 90 57 92 50 92 C43 92 36 90 28 84 C18 76 14 62 18 50Z" fill="url(#${k}f)"/>
+      <path d="M24 22 C27 25 31 29 33 32 L25 38 C24 33 23 27 24 22Z M76 22 C73 25 69 29 67 32 L75 38 C76 33 77 27 76 22Z" fill="#8a6f72" opacity=".75"/>
+      <path d="M24 24 l3 6 M26 23 l2 7 M76 24 l-3 6 M74 23 l-2 7" stroke="#d9d2c8" stroke-width=".8" opacity=".6"/>
       ${white}
-      <ellipse cx="32" cy="58" rx="11" ry="13" fill="url(#${k})"/><ellipse cx="68" cy="58" rx="11" ry="13" fill="url(#${k})"/>
-      <ellipse cx="32" cy="60" rx="6.5" ry="9.5" fill="#17151c"/><ellipse cx="68" cy="60" rx="6.5" ry="9.5" fill="#17151c"/>
-      <circle cx="28" cy="53" r="4.2" fill="#fff"/><circle cx="64" cy="53" r="4.2" fill="#fff"/>
-      <circle cx="36" cy="65" r="1.8" fill="#fff"/><circle cx="72" cy="65" r="1.8" fill="#fff"/>
-      <path d="M21 47 q10 -5 19 0 M60 47 q9 -5 19 0" stroke="#000" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".55"/>
-      <ellipse cx="22" cy="74" rx="7" ry="4" fill="#ff8fb1" opacity=".55"/><ellipse cx="78" cy="74" rx="7" ry="4" fill="#ff8fb1" opacity=".55"/>
-      <path d="M47 70 Q50 68 53 70 Q51.5 73 50 73.5 Q48.5 73 47 70Z" fill="#ff7aa6"/>
-      <path d="M50 73.5 Q47 78 43 76 M50 73.5 Q53 78 57 76" stroke="${mouthC}" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-      <path d="M12 70 l14 1.5 M12 77 l14 -2 M88 70 l-14 1.5 M88 77 l-14 -2" stroke="#ffffffb0" stroke-width="1.3" stroke-linecap="round"/>`;
+      <path d="M27 57 C30 51 39 50 43 56 C40 61 31 62 27 57Z" fill="url(#${k}e)"/><path d="M57 56 C61 50 70 51 73 57 C69 62 60 61 57 56Z" fill="url(#${k}e)"/>
+      <ellipse cx="35.5" cy="56.6" rx="2" ry="4.4" fill="#141317"/><ellipse cx="64.5" cy="56.6" rx="2" ry="4.4" fill="#141317"/>
+      <circle cx="33.8" cy="54.6" r="1.4" fill="#fff" opacity=".9"/><circle cx="62.8" cy="54.6" r="1.4" fill="#fff" opacity=".9"/>
+      <path d="M26.5 56.5 C30 50.5 39 50 43.5 55.5 M56.5 55.5 C61 50 70 50.5 73.5 56.5" stroke="#0c0b0e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <path d="M47.2 67 Q50 65.6 52.8 67 Q51.2 69.6 50 70 Q48.8 69.6 47.2 67Z" fill="#b98583"/>
+      <path d="M50 70 L50 72.5 M50 72.5 Q47.5 75 45 74 M50 72.5 Q52.5 75 55 74" stroke="${v === 'a' ? '#5a5560' : '#7a7480'}" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+      <path d="M22 44 q3 -1 5 1 M24 48 q3 -1 5 1 M78 44 q-3 -1 -5 1 M76 48 q-3 -1 -5 1" stroke="${FUR2}" stroke-width="1.2" fill="none" stroke-linecap="round" opacity=".9"/>
+      <path d="M8 66 Q20 66 34 70 M9 73 Q21 71 34 73 M92 66 Q80 66 66 70 M91 73 Q79 71 66 73" stroke="#e9e5dc" stroke-width=".9" fill="none" stroke-linecap="round" opacity=".8"/>`;
   }
 
   // Profilbild ohne eigenes Bild: Katze im Personenkreis (abwechselnd Mochi und Nori)
   function catHead(fill, size = 34, v = 'a') {
     return `<svg class="ava" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">
-      <circle cx="50" cy="50" r="50" fill="${fill}"/><g transform="translate(9 9) scale(.82)">${catFace(v, '#b6e35a')}</g></svg>`;
+      <circle cx="50" cy="50" r="50" fill="${fill}"/><g transform="translate(6 6) scale(.88)">${catFace(v, '#c7b955')}</g></svg>`;
   }
 
   function sittingCat(x, y, v, eye, tailCls) {
-    const chest = v === 'a' ? '<path d="M38 96 C34 112 36 128 50 132 C64 128 66 112 62 96Z" fill="#fff"/>' : '';
-    const paws = v === 'a' ? '#fff' : '#17151c';
+    const k = 'b' + (gid++);
+    const chest = v === 'a'
+      ? `<path d="M38 88 C34 100 35 118 42 130 L58 130 C65 118 66 100 62 88 C56 92 44 92 38 88Z" fill="${CREAM}"/>`
+      : `<path d="M46 96 C47 92 53 92 54 96 C53 101 47 101 46 96Z" fill="${CREAM}"/>`;
+    const paw = v === 'a' ? CREAM : FUR;
     return `<g transform="translate(${x} ${y})">
-      <path class="${tailCls}" d="M78 124 C102 118 110 92 98 76 C94 70 88 74 90 80 C96 94 90 110 72 114Z" fill="#17151c"/>
-      <path d="M22 96 C14 112 16 132 30 138 L70 138 C84 132 86 112 78 96Z" fill="#17151c"/>${chest}
-      <ellipse cx="36" cy="136" rx="9" ry="6" fill="${paws}" stroke="#17151c" stroke-width="1.5"/><ellipse cx="64" cy="136" rx="9" ry="6" fill="${paws}" stroke="#17151c" stroke-width="1.5"/>
+      <defs><linearGradient id="${k}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${FUR}"/><stop offset=".55" stop-color="${FUR2}"/><stop offset="1" stop-color="${FUR}"/></linearGradient></defs>
+      <path class="${tailCls}" d="M74 132 C96 132 108 116 104 96 C102 86 94 84 92 90 C98 104 92 120 72 122Z" fill="${FUR}"/>
+      <path d="M26 84 C18 98 16 120 22 134 C30 140 70 140 78 134 C84 120 82 98 74 84 C66 80 34 80 26 84Z" fill="url(#${k})"/>
+      ${chest}
+      <path d="M36 104 C34 116 34 126 36 134 M64 104 C66 116 66 126 64 134" stroke="#0f0e12" stroke-width="1.4" fill="none" opacity=".6"/>
+      <ellipse cx="40" cy="136" rx="8" ry="4.6" fill="${paw}"/><ellipse cx="60" cy="136" rx="8" ry="4.6" fill="${paw}"/>
       ${catFace(v, eye)}</g>`;
   }
-  const HERO = `<svg class="hero" viewBox="0 0 260 210" role="img" aria-label="Zwei niedliche Tuxedo-Katzen sitzen im Wäschekorb">
-    <circle cx="130" cy="96" r="96" fill="#f3eff8"/><circle cx="222" cy="28" r="11" fill="#d4f04a"/><circle cx="34" cy="40" r="7" fill="#ff8fb1"/>
-    <path d="M214 60 l4 -9 l4 9 l9 4 l-9 4 l-4 9 l-4 -9 l-9 -4z" fill="#ffd84f"/><path d="M40 92 l3 -6 l3 6 l6 3 l-6 3 l-3 6 l-3 -6 l-6 -3z" fill="#5fd0f3"/>
-    ${sittingCat(26, 4, 'a', '#b6e35a', 'tail')}${sittingCat(130, 16, 'b', '#f2c94c', 'tail t2')}
-    <path d="M24 146 h212 l-16 60 h-180z" fill="#ff8fb1"/>
-    <path d="M24 146 h212" stroke="#f26d98" stroke-width="10" stroke-linecap="round"/>
-    <path d="M54 162 v34 M90 162 v38 M130 162 v38 M170 162 v38 M206 162 v34" stroke="#f26d98" stroke-width="6" stroke-linecap="round"/>
-    <path d="M110 150 q30 -24 60 -2" stroke="#5fd0f3" stroke-width="9" fill="none" stroke-linecap="round"/></svg>`;
+  const HERO = `<svg class="hero" viewBox="0 0 260 210" role="img" aria-label="Zwei Tuxedo-Katzen sitzen in einem Weidenkorb">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe4ec"/><stop offset=".62" stop-color="#eef3e6"/><stop offset=".62" stop-color="#a9c58e"/><stop offset="1" stop-color="#86a96f"/></linearGradient>
+      <clipPath id="circ"><circle cx="130" cy="98" r="96"/></clipPath></defs>
+    <circle cx="130" cy="98" r="96" fill="url(#sky)"/>
+    <g clip-path="url(#circ)"><path d="M40 52 q12 -10 26 -2 q10 -8 20 2 q-6 8 -46 0z" fill="#fff" opacity=".9"/><path d="M168 36 q10 -8 22 -2 q8 -6 16 2 q-4 6 -38 0z" fill="#fff" opacity=".85"/>
+      <path d="M34 120 q40 -14 96 -6 q50 -8 98 6 v40 h-194z" fill="#97b87d" opacity=".7"/></g>
+    ${sittingCat(26, 2, 'a', '#c7b955', 'tail')}${sittingCat(130, 14, 'b', '#d8a64a', 'tail t2')}
+    <path d="M26 148 h208 l-14 58 h-180z" fill="#c9a36b"/>
+    <path d="M30 160 h200 M34 174 h192 M38 188 h184" stroke="#a9834e" stroke-width="3"/>
+    <path d="M60 150 v54 M92 150 v56 M130 150 v56 M168 150 v56 M200 150 v54" stroke="#b48d58" stroke-width="4"/>
+    <path d="M24 148 h212" stroke="#8f6a3a" stroke-width="9" stroke-linecap="round"/>
+    <path d="M112 150 q24 -20 50 -2" stroke="#6f9fb8" stroke-width="8" fill="none" stroke-linecap="round"/></svg>`;
 
   // Profilbild einer Person: eigenes Bild > Emoji > Katze in Personenfarbe
   function avatar(pid, size = 34) {
@@ -144,7 +157,8 @@
   const YAY = ['Miau, danke!', 'Super gemacht!', 'Die Tuxis schnurren.', 'Pfote drauf!', 'Stempel gesetzt!'];
   function tap(taskId) {
     try {
-      const r = H.tapTask(state, taskId, me, H.markDate(ws(), today()), ws());
+      const n = new Date(), at = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+      const r = H.tapTask(state, taskId, me, H.markDate(ws(), today()), ui.off ? undefined : at);
       if (r.action === 'none') return toast('Schon erledigt von ' + H.personName(state, r.by));
       commit(r.state, r.action === 'add' ? YAY[Math.floor(Math.random() * YAY.length)] : 'Stempel entfernt');
     } catch (e) { toast(e.message || 'Hat nicht geklappt'); }
@@ -201,26 +215,19 @@
       else meta += ' · wieder dran ab ' + fmt(H.parseYmd(st.next));
     }
     let extra = '';
-    if (t.freq === 'daily') {
-      const td = H.ymd(today());
-      extra = '<div class="days" aria-hidden="true">' + DAYS.map((_, i) => {
-        const d = H.ymd(H.addDays(w, i)); const e = st.entries.find(x => x.d === d);
-        return `<i title="${DAYS[i]}" class="${d === td ? 'today' : ''}" style="${e ? 'background:' + color(e.by) : ''}"></i>`;
-      }).join('') + '</div>';
-    }
     // Jede Erledigung = ein Stempel auf der Kachel. Stempel antippen entfernt ihn.
+    // Jede Erledigung = ein Stempel, in Reihenfolge. Antippen öffnet die Detailansicht.
     const entries = st.entries.length ? '<div class="entries">' + st.entries.map((e, i) => {
       const day = DAYS[(H.parseYmd(e.d).getDay() + 6) % 7];
       const nm = H.personName(state, e.by);
-      return `<button class="stamp" style="--pc:${color(e.by)};--rot:${(i % 3 - 1) * 4}deg" data-undo='${esc(JSON.stringify(e))}' aria-label="Stempel von ${esc(nm)} am ${day}, antippen zum Entfernen" title="Antippen zum Entfernen">${avatar(e.by, 22)}<span>${esc(nm)} · ${day}</span><i aria-hidden="true">×</i></button>`;
+      return `<button class="stamp" style="--pc:${color(e.by)};--rot:${(i % 3 - 1) * 4}deg" data-detail="${esc(t.id)}" aria-label="Stempel von ${esc(nm)}, ${day}${e.at ? ' ' + esc(e.at) : ''}. Antippen für Details">${avatar(e.by, 22)}<span>${esc(nm)} · ${day}${e.at ? ' ' + esc(e.at) : ''}</span></button>`;
     }).join('') + '</div>' : '';
     const rest = st.kind === 'interval' && !st.due && !st.complete;
-    const frac = st.kind === 'count' && st.target > 1 ? `<span class="frac">${st.n}/${st.target}</span>` : st.kind === 'need' && st.n ? `<span class="frac">${st.n}×</span>` : '';
+    const frac = t.freq === 'x2' ? `<span class="frac">${st.n}/2</span>` : st.n && t.freq !== 'w' && st.kind !== 'interval' ? `<span class="frac">${st.n}×</span>` : '';
     return `<div class="task ${st.complete ? 'done' : ''} ${rest ? 'rest' : ''}" data-task="${esc(t.id)}">
       <button class="check ${st.complete ? 'full' : ''}" data-do="${esc(t.id)}" aria-label="${esc(t.name)} erledigt">${PAW}${frac}</button>
-      <div><div class="tname"><span class="ico" aria-hidden="true">${esc(H.taskIcon(t))}</span>${esc(t.name)}</div><div class="meta">${esc(meta)}</div>${t.note ? `<div class="note">${esc(t.note)}</div>` : ''}${extra}${entries}</div>
-      ${st.kind === 'need' ? `<button class="who" data-stamp="${esc(t.id)}" aria-label="Ich habe ${esc(t.name)} gemacht" title="Ich hab's gemacht">wer?</button></div>` : `<button class="who ${claim !== undefined ? 'set' : ''}" data-claim="${esc(t.id)}" style="${claim !== undefined ? 'background:' + color(claim) + ';border-color:' + color(claim) : ''}"
-        aria-label="Zuständig: ${claim !== undefined ? esc(H.personName(state, claim)) : 'niemand'}. Antippen zum Wechseln" title="Wer kümmert sich?">${claim !== undefined ? esc(initial(claim)) : 'wer?'}</button></div>`}`;
+      <div><div class="tname"><span class="ico" aria-hidden="true">${esc(H.taskIcon(t))}</span>${esc(t.name)}</div><div class="meta">${esc(meta)}</div><button class="owner ${claim !== undefined ? 'set' : ''}" data-claim="${esc(t.id)}" style="${claim !== undefined ? '--pc:' + color(claim) : ''}" aria-label="Zuständig: ${claim !== undefined ? esc(H.personName(state, claim)) : 'niemand'}. Antippen zum Wechseln">${claim !== undefined ? avatar(claim, 20) + esc(H.personName(state, claim)) : '+ zuständig'}</button>${extra}${entries}</div>
+      <button class="who" data-stamp="${esc(t.id)}" aria-label="Ich habe ${esc(t.name)} gemacht" title="Ich hab's gemacht">wer?</button></div>`;
   }
 
   function main() {
@@ -247,7 +254,7 @@
     $('#app').innerHTML = `
     <header class="band"><div class="wrap">
       <div class="top"><div>
-        <h1>Unser Haushalt<svg class="bow" viewBox="0 0 40 22" aria-hidden="true"><path d="M20 11 L2 1 Q0 11 2 21Z M20 11 L38 1 Q40 11 38 21Z" fill="#ff8fb1"/><circle cx="20" cy="11" r="4.5" fill="#fff"/></svg></h1>
+        <h1>Unser Haushalt<svg class="bow" viewBox="0 0 40 22" aria-hidden="true"><path d="M20 11 L2 1 Q0 11 2 21Z M20 11 L38 1 Q40 11 38 21Z" fill="#e9b949"/><circle cx="20" cy="11" r="4.5" fill="#fff"/></svg></h1>
         <p class="hello"><button class="me" id="profile" aria-label="Mein Profil bearbeiten">${avatar(me, 40)}<span>Hallo <b>${esc(meP ? meP.name : '')}</b></span><span class="edit">Profil</span></button></p>
         <div class="week">
           <span class="nav"><button class="pill round" id="prev" aria-label="Vorige Woche">‹</button>
@@ -269,9 +276,9 @@
         <button class="chip" id="settings">Einstellungen</button>
       </div>
       <div class="areas">${areas || `<div class="empty">${catHead('#ffb02e', 80)}<p>${empty}</p></div>`}</div>
-      <footer>Kachel antippen = Stempel setzen, nochmal antippen = wieder weg. Einzelnen Stempel antippen = entfernen. „wer?“ = Zuständigkeit wechseln.</footer>
+      <footer>„wer?“ oder Kachel antippen = Stempel setzen, jedes Mal wird gezählt. Stempel antippen = entfernen. „+ zuständig“ = wer sich kümmert.</footer>
     </main>
-    ${ui.settings ? settings() : ''}${ui.profile ? profile() : ''}${ui.cfg ? configurator() : ''}
+    ${ui.settings ? settings() : ''}${ui.profile ? profile() : ''}${ui.cfg ? configurator() : ''}${ui.detail ? detail() : ''}
     <div id="toast" class="toast" role="status"></div>`;
     setSave();
   }
@@ -297,6 +304,24 @@
           <span class="badge">${H.taskPts(t)} Pkt</span></div>`;
       }).join('')).join('')}
       <div class="row" style="margin-top:18px"><button class="btn ghost" id="cfgreset">Vorschlag wiederherstellen</button><span class="mini" style="flex:1">Schaut alle paar Wochen nochmal drauf und passt an, was sich falsch anfühlt.</span></div>
+    </div></div>`;
+  }
+
+  // Detailansicht einer Aufgabe: alle Stempel mit Datum und Uhrzeit, neueste zuerst
+  function detail() {
+    const t = state.tasks.find(x => x.id === ui.detail);
+    if (!t) { ui.detail = null; return ''; }
+    const hist = H.history(state, t.id);
+    const per = {};
+    hist.forEach(e => { per[e.by] = (per[e.by] || 0) + 1; });
+    return `<div class="overlay" id="overlay"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dh">
+      <div class="row"><h2 id="dh" style="flex:1">${esc(H.taskIcon(t))} ${esc(t.name)}</h2><button class="btn ghost" id="dclose">Fertig</button></div>
+      <p class="mini">${H.FREQ[t.freq].label} · ${H.taskPts(t)} ${H.taskPts(t) === 1 ? "Punkt" : "Punkte"} pro Stempel · insgesamt ${hist.length}× ${hist.length ? '(' + Object.entries(per).map(([p, n]) => esc(H.personName(state, p)) + ' ' + n + '×').join(', ') + ')' : ''}</p>
+      ${hist.length ? '<ol class="hist">' + hist.map(e => {
+        const dt = H.parseYmd(e.d);
+        return `<li>${avatar(e.by, 34)}<span class="hn"><b>${esc(H.personName(state, e.by))}</b><span class="mini">${DAYS[(dt.getDay() + 6) % 7]}, ${dt.getDate()}. ${MON[dt.getMonth()]} ${dt.getFullYear()}${e.at ? ', ' + esc(e.at) + ' Uhr' : ''}</span></span>
+          <button class="btn x" data-undo='${esc(JSON.stringify(e))}' aria-label="Stempel von ${esc(H.personName(state, e.by))} entfernen">×</button></li>`;
+      }).join('') + '</ol>' : '<p>Noch keine Stempel.</p>'}
     </div></div>`;
   }
 
@@ -334,15 +359,16 @@
   document.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) {
-      if (e.target.id === 'overlay') { ui.settings = ui.profile = ui.cfg = false; render(); return; }
+      if (e.target.id === 'overlay') { ui.settings = ui.profile = ui.cfg = false; ui.detail = null; render(); return; }
       const tile = e.target.closest('.task[data-task]');
-      if (tile) tap(tile.dataset.task); // ganze Kachel ist antippbar
+      if (tile) { const w = tile.querySelector('[data-stamp]'); if (w) w.click(); } // ganze Kachel = „wer?“
       return;
     }
     const d = b.dataset;
     if (d.login) return doLogin(d.login);
-    if (d.do) return tap(d.do);
-    if (d.undo) return act(() => H.removeDone(state, JSON.parse(d.undo)), 'Rückgängig gemacht');
+    if (d.do) { const w = b.closest('.task').querySelector('[data-stamp]'); if (w) w.click(); return; }
+    if (d.detail) { ui.detail = d.detail; return render(); }
+    if (d.undo) return act(() => H.removeDone(state, JSON.parse(d.undo)), 'Stempel entfernt');
     if (d.stamp) { // „wer?“ bei nach-Bedarf-Aufgaben: kurz meinen Namen zeigen, dann Stempel setzen, Knopf wieder leer
       if (b.disabled) return;
       b.disabled = true; b.classList.add('set'); b.style.background = color(me); b.style.borderColor = color(me);
@@ -365,6 +391,7 @@
       case 'close': ui.settings = false; return render();
       case 'logout': return doLogout();
       case 'cfg': ui.cfg = true; return render();
+      case 'dclose': ui.detail = null; return render();
       case 'cfgclose': ui.cfg = false; return render();
       case 'cfgreset': return act(() => H.resetEffort(state), 'Vorschlag wiederhergestellt');
       case 'profile': ui.profile = true; return render();
@@ -387,7 +414,7 @@
       shrink(e.target.files[0]).then(img => act(() => H.setAvatar(state, me, { img }), 'Schickes Foto!')).catch(err => toast(err.message));
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && (ui.settings || ui.profile || ui.cfg)) { ui.settings = ui.profile = ui.cfg = false; render(); }
+    if (e.key === 'Escape' && (ui.settings || ui.profile || ui.cfg || ui.detail)) { ui.settings = ui.profile = ui.cfg = false; ui.detail = null; render(); }
     if (e.key === 'Enter' && e.target.id === 'newtask') $('#addtask').click();
     if (e.key === 'Enter' && e.target.id === 'newperson') $('#addperson').click();
   });
@@ -399,7 +426,7 @@
 
   // ---------- Start ----------
   function start(saved) {
-    if (saved && typeof saved.off === 'number') ui = { ...ui, ...saved, settings: !!saved.settings, profile: !!saved.profile, cfg: !!saved.cfg };
+    if (saved && typeof saved.off === 'number') ui = { ...ui, ...saved, settings: !!saved.settings, profile: !!saved.profile, cfg: !!saved.cfg, detail: saved.detail || null };
     if (hot) hot.snapshot(() => ui);
     try { const l = localStorage.getItem('hh-me'); if (l) me = l; } catch (e) {}
     render();

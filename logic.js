@@ -127,7 +127,8 @@
   // ---------- Status ----------
   function doneIn(state, taskId, ws) {
     const a = ymd(ws), b = ymd(addDays(ws, 6));
-    return state.done.filter(x => x.t === taskId && x.d >= a && x.d <= b);
+    return state.done.filter(x => x.t === taskId && x.d >= a && x.d <= b)
+      .sort((p, q) => (p.d + (p.at || '00:00')).localeCompare(q.d + (q.at || '00:00')));
   }
 
   function taskStatus(state, task, ws) {
@@ -162,39 +163,31 @@
   // ---------- Änderungen (geben immer einen neuen State zurück) ----------
   const clone = s => JSON.parse(JSON.stringify(s));
 
-  function addDone(state, taskId, by, d) {
+  // at = Uhrzeit „HH:MM“ (optional), damit Reihenfolge und Detailansicht stimmen
+  function addDone(state, taskId, by, d, at) {
     if (!state.tasks.some(t => t.id === taskId)) throw new Error('Unbekannte Aufgabe: ' + taskId);
     if (!state.people.some(p => p.id === by)) throw new Error('Unbekannte Person: ' + by);
+    if (at !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) throw new Error('Uhrzeit ungültig');
     const s = clone(state);
-    s.done.push({ t: taskId, by, d });
+    s.done.push(at ? { t: taskId, by, d, at } : { t: taskId, by, d });
     return s;
   }
 
-  // Kachel antippen: Stempel setzen oder (bei schon erledigt) den eigenen Stempel wieder wegnehmen.
-  // Rückgabe: { state, action: 'add' | 'remove' | 'none', by }
-  function tapTask(state, taskId, me, date, ws) {
-    const task = state.tasks.find(t => t.id === taskId);
-    if (!task) throw new Error('Unbekannte Aufgabe: ' + taskId);
-    const st = taskStatus(state, task, ws);
-    const add = () => ({ state: addDone(state, taskId, me, date), action: 'add' });
-    const mine = st.entries.filter(x => x.by === me);
-    const removeMine = e => ({ state: removeDone(state, e), action: 'remove' });
-    if (st.kind === 'need') return add();
-    if (task.freq === 'daily') {
-      const today = st.entries.filter(x => x.d === date);
-      const myToday = today.find(x => x.by === me);
-      if (myToday) return removeMine(myToday);
-      if (today.length) return { state, action: 'none', by: today[0].by };
-      return add();
-    }
-    if (!st.complete) return add();
-    if (mine.length) return removeMine(mine[mine.length - 1]);
-    return { state, action: 'none', by: st.entries[st.entries.length - 1].by };
+  // Alle Stempel einer Aufgabe, neueste zuerst (ohne Uhrzeit zählt als 00:00)
+  function history(state, taskId) {
+    return state.done.filter(x => x.t === taskId)
+      .sort((a, b) => (b.d + (b.at || '00:00')).localeCompare(a.d + (a.at || '00:00')));
+  }
+
+  // Einstempeln: jedes Antippen zählt als eine Erledigung (Rücknahme über den Stempel selbst).
+  function tapTask(state, taskId, me, date, at) {
+    if (!state.tasks.some(t => t.id === taskId)) throw new Error('Unbekannte Aufgabe: ' + taskId);
+    return { state: addDone(state, taskId, me, date, at), action: 'add' };
   }
 
   function removeDone(state, entry) {
     const s = clone(state);
-    const i = s.done.findIndex(x => x.t === entry.t && x.by === entry.by && x.d === entry.d);
+    const i = s.done.findIndex(x => x.t === entry.t && x.by === entry.by && x.d === entry.d && (x.at || '') === (entry.at || ''));
     if (i >= 0) s.done.splice(i, 1);
     return s;
   }
@@ -486,7 +479,7 @@
 
   const api = {
     FREQ, AREAS, defaultState, ymd, parseYmd, addDays, weekStart, daysBetween, isoWeek,
-    doneIn, taskStatus, markDate, tapTask, addDone, removeDone, cycleClaim, areaOwner, claimArea,
+    doneIn, taskStatus, markDate, tapTask, history, addDone, removeDone, cycleClaim, areaOwner, claimArea,
     addTask, removeTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

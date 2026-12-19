@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('../logic.js');
-const { chromium, writePage, open, lastPublished, stateOf } = require('./helpers');
+const { chromium, writePage, open, lastPublished, stateOf, stamp } = require('./helpers');
 
 let browser;
 test.before(async () => { browser = await chromium.launch(); });
@@ -23,12 +23,13 @@ test('Pfote antippen hakt ab, zählt Punkte, Namens-Bubble macht rückgängig', 
   const { page, errors } = await open(browser, fresh());
   await page.getByRole('button', { name: /Person A/ }).click();
   const row = page.locator('[data-task="toilet"]');
-  await row.locator('.check').click();
+  await stamp(page, 'toilet');
   assert.match(await row.locator('.frac').textContent(), /1\/2/);
   assert.equal(await page.locator('.score .num').first().textContent(), '3', 'Toilette = 3 Punkte');
-  await row.locator('.check').click();
+  await stamp(page, 'toilet');
   assert.equal(await row.getAttribute('class').then(c => c.includes('done')), true);
   await row.locator('.stamp').first().click();
+  await page.locator('.hist [data-undo]').first().click();
   assert.match(await row.locator('.frac').textContent(), /1\/2/);
   const s = stateOf(await lastPublished(page));
   assert.equal(s.done.filter(x => x.t === 'toilet').length, 1);
@@ -53,7 +54,7 @@ test('Zuständigkeit: „wer?“ wechselt, Bereich übernehmen setzt alle', asyn
   const { page } = await open(browser, fresh());
   await page.getByRole('button', { name: /Person A/ }).click();
   const who = page.locator('[data-claim="lunch"]');
-  await who.click(); assert.equal(await who.textContent(), 'P');
+  await who.click(); assert.match(await who.textContent(), /Person A/);
   await page.locator('[data-take="kueche"]').click();
   assert.equal(await page.locator('[data-take="kueche"]').textContent(), 'Meins');
   const s = stateOf(await lastPublished(page));
@@ -88,7 +89,7 @@ test('Woche wechseln: Abhaken in einer vergangenen Woche landet in dieser Woche'
   const before = await page.locator('.week .lbl').textContent();
   await page.locator('#prev').click();
   assert.notEqual(await page.locator('.week .lbl').textContent(), before);
-  await page.locator('[data-task="shower"] .check').click();
+  await stamp(page, 'shower');
   const s = stateOf(await lastPublished(page));
   const ws = H.addDays(H.weekStart(new Date()), -7);
   assert.equal(s.done[0].d, H.ymd(H.addDays(ws, 6)));
@@ -139,7 +140,7 @@ test('Aufwand: Punkte ändern wirkt sofort auf Punktestand, Symbole sichtbar', a
   await page.getByRole('button', { name: /Person A/ }).click();
   assert.match(await page.locator('[data-task="litter"] .tname').textContent(), /💩/);
   assert.match(await page.locator('[data-area="katzen"] h2').textContent(), /🐱/);
-  await page.locator('[data-task="shower"] .check').click();
+  await stamp(page, 'shower');
   assert.equal(await page.locator('.score .num').first().textContent(), '3');
   await page.locator('#cfg').click();
   await page.selectOption('[data-min="shower"]', '45');           // 4 Punkte

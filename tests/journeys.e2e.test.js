@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('../logic.js');
-const { chromium, writePage, open, lastPublished, stateOf } = require('./helpers');
+const { chromium, writePage, open, lastPublished, stateOf, stamp } = require('./helpers');
 
 let browser;
 test.before(async () => { browser = await chromium.launch(); });
@@ -18,7 +18,7 @@ test('Journey: Zwei Personen teilen sich eine Woche auf zwei Geräten', async ()
   await a.page.locator('#close').click();
   await a.page.locator('[data-take="katzen"]').click();
   await a.page.locator('[data-claim="lunch"]').click();
-  await a.page.locator('[data-task="litter"] .check').click();
+  await stamp(a.page, 'litter');
   const afterAnna = await lastPublished(a.page);
 
   // Ben öffnet dieselbe Seite auf seinem Handy
@@ -29,8 +29,8 @@ test('Journey: Zwei Personen teilen sich eine Woche auf zwei Geräten', async ()
   assert.match(await b.page.locator('[data-task="litter"] .entries').textContent(), /Anna/);
   assert.equal(await b.page.locator('[data-take="katzen"]').textContent(), 'Anna');
   await b.page.locator('[data-claim="dinner"]').click();
-  await b.page.locator('[data-task="dw-out"] .check').click();
-  await b.page.locator('[data-task="shop"] .check').click();
+  await stamp(b.page, 'dw-out');
+  await stamp(b.page, 'shop');
   const s = stateOf(await lastPublished(b.page));
   assert.equal(s.claims.lunch, 'p1'); assert.equal(s.claims.dinner, 'p2');
   const sc = H.scores(s, H.weekStart(new Date()));
@@ -47,11 +47,11 @@ test('Journey: Haushalt mit drei Personen, eine zieht wieder aus', async () => {
   await page.locator('[data-claim="glass"]').click(); // ich
   await page.locator('[data-claim="glass"]').click(); // Person B
   await page.locator('[data-claim="glass"]').click(); // Mitbewohnerin
-  assert.equal(await page.locator('[data-claim="glass"]').textContent(), 'M');
+  assert.match(await page.locator('[data-claim="glass"]').textContent(), /Mitbewohnerin/);
   await page.locator('#settings').click();
   await page.locator('[data-rmperson="p3"]').click();
   await page.locator('#close').click();
-  assert.equal(await page.locator('[data-claim="glass"]').textContent(), 'wer?');
+  assert.equal(await page.locator('[data-claim="glass"]').textContent(), '+ zuständig');
   assert.equal(await page.locator('.score').count(), 2);
   assert.deepEqual(errors, []);
 });
@@ -71,8 +71,9 @@ test('Nur mit Tastatur bedienbar', async () => {
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter'); // erste Person wählen
   await page.waitForSelector('.band');
-  await page.locator('[data-task="lunch"] .check').focus();
+  await page.locator('[data-stamp="lunch"]').focus();
   await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('[data-task="lunch"] .stamp').length === 1);
   assert.equal(await page.locator('[data-task="lunch"] .stamp').count(), 1);
   await page.locator('#settings').focus(); await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
@@ -99,34 +100,35 @@ test('Journey: Spülmaschine mehrmals am Tag ausräumen, Strichliste pro Person'
   const { page, errors } = await open(browser, writePage(H.buildDoc(H.defaultState()), 'tmp-j7.html'));
   await page.getByRole('button', { name: /Person A/ }).click();
   const row = page.locator('[data-task="dw-out"]');
-  for (let i = 0; i < 3; i++) await row.locator('.check').click();
+  for (let i = 0; i < 3; i++) await stamp(page, 'dw-out');
   assert.equal(await row.locator('.days').count(), 0, 'keine Tagespunkte');
   assert.equal(await row.locator('.stamp').count(), 3, 'drei Stempel');
   assert.match(await row.locator('.meta').textContent(), /Person A 3×/);
-  await row.locator('.stamp').first().click(); // einmal zurück
+  await row.locator('.stamp').first().click(); await page.locator('.hist [data-undo]').first().click(); // Detail → einen entfernen
   assert.equal(await row.locator('.stamp').count(), 2);
   assert.match(await row.locator('.meta').textContent(), /Person A 2×/);
   assert.deepEqual(errors, []);
 });
 
-test('Journey: ganze Kachel antippen setzt Stempel, nochmal antippen macht sie wieder leer', async () => {
+test('Journey: Kachel antippen stempelt jedes Mal, Stempel antippen nimmt einen zurück', async () => {
   const { page, errors } = await open(browser, writePage(H.buildDoc(H.defaultState()), 'tmp-j8.html'), { uid: 'uid-x' });
   await page.getByRole('button', { name: /Person A/ }).click();
-  const row = page.locator('[data-task="shower"]');
-  await row.locator('.tname').click();                  // Titel, nicht die Pfote
-  assert.equal(await row.locator('.stamp').count(), 1);
-  assert.equal(await page.locator('.score .num').first().textContent(), '3', 'Punkte sofort sichtbar');
-  await row.locator('.meta').click();                   // aus Versehen nochmal
-  assert.equal(await row.locator('.stamp').count(), 0, 'wieder leer');
-  await row.click({ position: { x: 200, y: 10 } });     // und wieder an
-  assert.equal(await row.locator('.stamp').count(), 1);
+  const row = page.locator('[data-task="dinner"]');
+  const n = c => page.waitForFunction(k => document.querySelectorAll('[data-task="dinner"] .stamp').length === k, c);
+  await row.locator('.tname').click(); await n(1);       // Titel antippen
+  await row.locator('.tname').click(); await n(2);       // nochmal = zweiter Stempel
+  assert.equal(await page.locator('.score .num').first().textContent(), '6', 'jeder Stempel zählt (2 × 3 Punkte)');
+  assert.equal(await row.locator('.days').count(), 0, 'keine Wochenpunkte mehr');
+  await row.locator('.stamp').first().click();          // Detailansicht
+  assert.equal(await page.locator('.hist li').count(), 2, 'Verlauf mit beiden Stempeln');
+  assert.match(await page.locator('.hist li').first().textContent(), /Person A.*\d{2}:\d{2} Uhr/s, 'mit Datum und Uhrzeit');
+  await page.locator('.hist [data-undo]').first().click(); await n(1); // aus Versehen → einen entfernen
+  await page.keyboard.press('Escape');
   const html = await lastPublished(page);
   assert.equal(stateOf(html).done.length, 1, 'Stempel ist gespeichert');
-  // Nach dem Neuladen (so wie nach dem Speichern) ist der Stempel noch da
   const again = await open(browser, writePage(html, 'tmp-j9.html'), { uid: 'uid-x' });
   await again.page.waitForSelector('.band');
-  assert.equal(await again.page.locator('[data-task="shower"] .stamp').count(), 1);
-  assert.equal(await again.page.locator('.score .num').first().textContent(), '3');
+  assert.equal(await again.page.locator('[data-task="dinner"] .stamp').count(), 1);
   assert.deepEqual([...errors, ...again.errors], []);
 });
 
