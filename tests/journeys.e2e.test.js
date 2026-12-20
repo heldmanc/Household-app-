@@ -27,7 +27,7 @@ test('Journey: Zwei Personen teilen sich eine Woche auf zwei Geräten', async ()
   assert.equal(await b.page.getByRole('button', { name: /Anna/ }).isDisabled(), true, 'Annas Platz ist vergeben');
   await b.page.getByRole('button', { name: /Ben/ }).click();
   assert.match(await b.page.locator('[data-task="litter"] .entries').textContent(), /Anna/);
-  assert.equal(await b.page.locator('[data-take="katzen"]').textContent(), 'Anna');
+  assert.match(await b.page.locator('[data-area="katzen"] .taken').textContent(), /Anna ist dran/);
   await b.page.locator('[data-claim="dinner"]').click();
   await stamp(b.page, 'dw-out');
   await stamp(b.page, 'shop');
@@ -144,4 +144,28 @@ test('Journey: Spülmaschine über „wer?“ mehrmals eintragen, Knopf wird dan
   await page.waitForFunction(() => document.querySelectorAll('[data-task="dw-out"] .stamp').length === 2);
   assert.equal(await btn().textContent(), 'wer?');
   assert.deepEqual(errors, []);
+});
+
+test('Journey: Bad übernehmen, fertig abhaken, danach wieder frei für alle', async () => {
+  const { page, errors } = await open(browser, writePage(H.buildDoc(H.defaultState()), 'tmp-j11.html'));
+  await page.getByRole('button', { name: /Person A/ }).click();
+  await page.locator('[data-take="bad"]').click();
+  assert.equal(await page.locator('[data-finish="bad"]').count(), 1, '„✓ Fertig“ erscheint');
+  assert.match(await page.locator('[data-task="shower"] .owner').textContent(), /Person A/);
+  await page.locator('[data-finish="bad"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-area="bad"] .stamp').length === 6);
+  assert.equal(await page.locator('[data-take="bad"]').textContent(), 'Übernehmen', 'wieder frei');
+  assert.equal(await page.locator('[data-area="bad"] .cnt').textContent(), '3/6', '2×-pro-Woche-Aufgaben stehen danach bei 1/2');
+  assert.equal(await page.locator('.score .num').first().textContent(), String(3 + 1 + 2 + 3 + 1 + 1), 'Punkte aller Bad-Aufgaben');
+  assert.deepEqual(errors, []);
+});
+
+test('Journey: Bereich, den jemand anderes übernommen hat, zeigt „ist dran“', async () => {
+  const s = H.claimArea(H.renamePerson(H.defaultState(), 'p2', 'Ben'), 'bad', 'p2');
+  const { page } = await open(browser, writePage(H.buildDoc(s), 'tmp-j12.html'));
+  await page.getByRole('button', { name: /Person A/ }).click();
+  assert.match(await page.locator('[data-area="bad"] .taken').textContent(), /Ben ist dran/);
+  assert.equal(await page.locator('[data-finish="bad"]').count(), 0);
+  await stamp(page, 'shower'); // Mitmachen geht trotzdem
+  assert.match(await page.locator('[data-area="bad"] .taken').textContent(), /Ben ist dran/, 'Bens Vorhaben bleibt');
 });

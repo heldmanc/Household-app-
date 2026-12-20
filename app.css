@@ -141,3 +141,11 @@ footer{padding:0 0 40px;color:var(--soft);font-size:14px}
 .hist li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
 .hist .hn{flex:1;display:grid}
 .stamp i{display:none}
+
+.taken{display:inline-flex;align-items:center;gap:6px;background:#ffffffb0;color:#17151c;border-radius:99px;padding:3px 10px 3px 3px;font-weight:800;font-size:13px}
+.ahead .take+.take{margin-left:-4px}
+
+.diag{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;background:var(--line);border-radius:12px;padding:10px 12px;max-height:240px;overflow:auto}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.errbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding:10px 14px;border-radius:14px;border:2px solid #c0392b;background:color-mix(in srgb,#c0392b 10%,var(--card))}
+.errbar span{flex:1;font-weight:800}

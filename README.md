@@ -5,7 +5,8 @@ Gemeinsamer Putzplan mit zwei Tuxedo-Katzen. Aufgaben nach Räumen, jede mit eig
 ## Funktionen
 - Bereiche und Aufgaben mit Rhythmus: täglich, 2× pro Woche, wöchentlich, alle 2/3 Wochen, ab und zu, nach Bedarf
 - Kachel antippen = Stempel setzen, nochmal antippen = wieder weg
-- Aufgaben oder ganze Bereiche übernehmen
+- Bereiche vornehmen („Übernehmen“), mit „✓ Fertig“ abhaken – danach wieder frei
+- Jedes Einstempeln zählt; Detailansicht mit Datum und Uhrzeit
 - Aufwandspunkte (Dauer + Beliebtheit) mit gemeinsamem Konfigurator
 - Wochen- und 4-Wochen-Bilanz, übernommene Last pro Person
 - Anmeldung über Claude-Konto, 1–8 Personen, Profil mit Name, Emoji oder Bild
@@ -17,7 +18,10 @@ Gemeinsamer Putzplan mit zwei Tuxedo-Katzen. Aufgaben nach Räumen, jede mit eig
 | `app.js` / `app.css` | Oberfläche |
 | `index.html` | Wird mit `npm run build` aus `logic.js` erzeugt; enthält den gespeicherten Zustand |
 
-Die App läuft als Claude-Artifact. Gespeichert wird über die Plattform (`artifact.publish`), angemeldet über `user.id()`.
+Die App läuft als Claude-Artifact. Daten liegen in der Artifact-Datenbank (`config/main`, `stamps/<Woche>_<Person>`), live für alle Geräte; angemeldet über `user.id()`.
+
+## Diagnose
+Einstellungen → Diagnose zeigt technische Daten und die letzten Fehler. „Fehlerbericht an Claude senden“ öffnet ein vorausgefülltes GitHub-Issue (öffentlich, nur technische Daten).
 
 ## Tests
 ```

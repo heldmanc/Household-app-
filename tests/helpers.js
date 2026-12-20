@@ -50,6 +50,7 @@ async function open(browser, url, opts = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_FAILED|net::/.test(m.text())) errors.push('console: ' + m.text()); });
   page.on('dialog', d => { errors.push('dialog: ' + d.message()); d.dismiss(); });
   await page.goto(url);
   return { page, ctx, errors };

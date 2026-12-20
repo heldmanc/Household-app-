@@ -363,3 +363,38 @@ test('Datenbank: nur geänderte Dokumente werden geschrieben', () => {
   ch = H.dbChanges(a, H.cycleClaim(a, 'shop', 'p1'));
   assert.ok(ch.config); assert.deepEqual(ch.stamps, {});
 });
+
+test('Vornehmen: übernommene Aufgabe wird nach eigenem Stempel wieder frei', () => {
+  let s = H.cycleClaim(H.defaultState(), 'shower', 'p1');
+  let r = H.tapTask(s, 'shower', 'p2', '2026-12-15');
+  assert.equal(r.released, false, 'Stempel einer anderen Person gibt nicht frei');
+  assert.equal(r.state.claims.shower, 'p1');
+  r = H.tapTask(r.state, 'shower', 'p1', '2026-12-16');
+  assert.equal(r.released, true);
+  assert.equal('shower' in r.state.claims, false, 'wieder frei');
+  // Ganzer Bereich übernommen: einzelner Stempel gibt nichts frei
+  s = H.claimArea(H.defaultState(), 'bad', 'p1');
+  r = H.tapTask(s, 'shower', 'p1', '2026-12-16');
+  assert.equal(r.released, false);
+  assert.equal(H.areaOwner(r.state, 'bad'), 'p1');
+});
+
+test('Bereich abhaken: stempelt alle offenen Aufgaben und gibt den Bereich frei', () => {
+  let s = H.claimArea(H.defaultState(), 'bad', 'p1');
+  s = H.addDone(s, 'shower', 'p2', '2026-12-15');            // Dusche schon erledigt
+  s = H.addDone(s, 'toilet', 'p1', '2026-12-15');            // Toilette 1 von 2
+  const r = H.finishArea(s, 'bad', 'p1', '2026-12-17', '18:00', MON);
+  assert.deepEqual(r.added.sort(), ['floor-bath', 'sink', 'toilet', 'towels', 'win-bath']);
+  assert.equal(H.areaOwner(r.state, 'bad'), undefined, 'Bereich wieder frei');
+  r.state.tasks.filter(t => t.area === 'bad').forEach(t => assert.equal(t.id in r.state.claims, false));
+  assert.equal(H.scores(r.state, MON).p1, 3 + 3 + 2 + 1 + 1 + 1, 'Punkte für alle neuen Stempel + vorherige Toilette');
+  assert.throws(() => H.finishArea(s, 'dachboden', 'p1', '2026-12-17', '18:00', MON));
+});
+
+test('Bereich abhaken: täglich nur wenn heute offen, nach Bedarf nie, fremde Zuständigkeit bleibt', () => {
+  let s = H.cycleClaim(H.defaultState(), 'lunch', 'p2');     // p2 hat Mittagessen übernommen
+  s = H.addDone(s, 'dinner', 'p2', '2026-12-17');
+  const r = H.finishArea(s, 'alltag', 'p1', '2026-12-17', '20:00', MON);
+  assert.ok(r.added.includes('lunch')); assert.ok(!r.added.includes('dinner')); assert.ok(!r.added.includes('dw-out'));
+  assert.equal(r.state.claims.lunch, 'p2', 'Zuständigkeit anderer bleibt');
+});

@@ -56,7 +56,8 @@ test('Zuständigkeit: „wer?“ wechselt, Bereich übernehmen setzt alle', asyn
   const who = page.locator('[data-claim="lunch"]');
   await who.click(); assert.match(await who.textContent(), /Person A/);
   await page.locator('[data-take="kueche"]').click();
-  assert.equal(await page.locator('[data-take="kueche"]').textContent(), 'Meins');
+  assert.equal(await page.locator('[data-finish="kueche"]').count(), 1, '„✓ Fertig“ da');
+  assert.equal(await page.locator('[data-take="kueche"]').textContent(), 'Abgeben');
   const s = stateOf(await lastPublished(page));
   assert.equal(s.claims.fridge, 'p1'); assert.equal(s.claims.lunch, 'p1');
   await page.locator('[data-filter="mine"]').click();
@@ -173,4 +174,25 @@ test('Konfigurator: Vorschlag wiederherstellen', async () => {
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#overlay').count(), 0);
   assert.deepEqual(errors, []);
+});
+
+test('Diagnose: Fehler wird protokolliert, Hinweis erscheint einmal, Bericht-Link ist vorausgefüllt', async () => {
+  const { page } = await open(browser, fresh(), { db: true, uid: 'uid-a' });
+  await page.getByRole('button', { name: /Person A/ }).click();
+  assert.equal(await page.locator('.errbar').count(), 0, 'ohne Fehler kein Hinweis');
+  // Datenbank lehnt Schreiben ab → Fehler sichtbar und im Protokoll
+  await page.evaluate(() => { window.__db.doc = (p => { const d = p; return path => ({ ...d(path), set: async () => { throw { code: 'unavailable', message: 'Testausfall' }; } }); })(window.__db.doc); });
+  await page.locator('[data-stamp="shower"]').click();
+  await page.waitForFunction(() => /fehlgeschlagen/.test(document.querySelector('#save').textContent));
+  await page.locator('#settings').click(); await page.locator('#close').click(); // neu zeichnen
+  assert.equal(await page.locator('.errbar').count(), 1, 'Hinweis „Es gab einen Fehler“');
+  const href = await page.locator('#errya').getAttribute('href');
+  assert.match(href, /^https:\/\/github\.com\/heldmanc\/Household-app-\/issues\/new\?labels=diagnose&title=Diagnose%20/);
+  assert.match(decodeURIComponent(href), /\[speichern\] unavailable: Testausfall/);
+  assert.doesNotMatch(decodeURIComponent(href), /Dusche|Person A/, 'keine Inhalte im Bericht');
+  await page.locator('#errno').click();
+  assert.equal(await page.locator('.errbar').count(), 0, 'nach „Nein“ weg');
+  await page.locator('#settings').click();
+  assert.match(await page.locator('#diag').textContent(), /Unser Haushalt \d+\.\d+\.\d+[\s\S]*Testausfall/);
+  assert.equal(await page.locator('#report').count(), 1);
 });

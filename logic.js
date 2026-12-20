@@ -180,9 +180,15 @@
   }
 
   // Einstempeln: jedes Antippen zählt als eine Erledigung (Rücknahme über den Stempel selbst).
+  // Wer eine übernommene Aufgabe selbst erledigt, gibt sie damit wieder frei.
   function tapTask(state, taskId, me, date, at) {
     if (!state.tasks.some(t => t.id === taskId)) throw new Error('Unbekannte Aufgabe: ' + taskId);
-    return { state: addDone(state, taskId, me, date, at), action: 'add' };
+    const task = state.tasks.find(t => t.id === taskId);
+    const s = addDone(state, taskId, me, date, at);
+    // Wer einen ganzen Bereich übernommen hat, behält ihn bis „Fertig“
+    const released = s.claims[taskId] === me && areaOwner(state, task.area) !== me;
+    if (released) delete s.claims[taskId];
+    return { state: s, action: 'add', released };
   }
 
   function removeDone(state, entry) {
@@ -214,6 +220,22 @@
     const take = areaOwner(state, areaId) !== me;
     s.tasks.filter(t => t.area === areaId).forEach(t => { if (take) s.claims[t.id] = me; else delete s.claims[t.id]; });
     return s;
+  }
+
+  // Bereich als erledigt abhaken: stempelt jede Aufgabe des Bereichs, die diese Woche noch offen ist
+  // (täglich: wenn heute noch kein Stempel; nach Bedarf wird übersprungen) und gibt den Bereich wieder frei.
+  function finishArea(state, areaId, me, date, at, ws) {
+    if (!state.areas.some(a => a.id === areaId)) throw new Error('Unbekannter Bereich');
+    let s = state;
+    const added = [];
+    state.tasks.filter(t => t.area === areaId).forEach(t => {
+      const st = taskStatus(state, t, ws);
+      const open = st.kind === 'need' ? false : t.freq === 'daily' ? !st.entries.some(x => x.d === date) : !st.complete;
+      if (open) { s = addDone(s, t.id, me, date, at); added.push(t.id); }
+    });
+    s = clone(s);
+    state.tasks.filter(t => t.area === areaId).forEach(t => { if (s.claims[t.id] === me) delete s.claims[t.id]; });
+    return { state: s, added };
   }
 
   function slug(str) {
@@ -516,7 +538,7 @@
 
   const api = {
     FREQ, AREAS, defaultState, ymd, parseYmd, addDays, weekStart, daysBetween, isoWeek,
-    doneIn, taskStatus, markDate, tapTask, history, addDone, removeDone, cycleClaim, areaOwner, claimArea,
+    doneIn, taskStatus, markDate, tapTask, finishArea, history, addDone, removeDone, cycleClaim, areaOwner, claimArea,
     addTask, removeTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate, configOf, toStampDocs, fromStampDocs, dbChanges
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

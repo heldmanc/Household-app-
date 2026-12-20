@@ -16,6 +16,45 @@
   let artifact = null, saveTimer = null, saveState = 'idle';
   const hot = window.claude && window.claude.hot;
 
+  // ---------- Diagnose (Standard aller Apps) ----------
+  const VERSION = '1.5.0';
+  const REPO = 'heldmanc/Household-app-';
+  const ERR_KEY = 'hh-errs', SEEN_KEY = 'hh-errs-seen';
+  const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  // Nur technische Meldungen, keine Inhalte (Namen, Aufgaben) speichern
+  function logErr(step, err) {
+    const msg = String((err && (err.code ? err.code + ': ' : '') + (err.message || err)) || 'unbekannt').slice(0, 200);
+    const list = ls.get(ERR_KEY, []);
+    list.push({ at: new Date().toISOString().slice(0, 19), step, msg });
+    ls.set(ERR_KEY, list.slice(-15));
+    try { console.warn('[Haushalt]', step, msg); } catch (e) {}
+  }
+  addEventListener('error', e => logErr('fehler', e.error || e.message));
+  addEventListener('unhandledrejection', e => logErr('promise', e.reason));
+  function diagText() {
+    const errs = ls.get(ERR_KEY, []);
+    return [
+      'App: Unser Haushalt ' + VERSION,
+      'Browser: ' + navigator.userAgent,
+      'Bildschirm: ' + innerWidth + '×' + innerHeight + ' @' + devicePixelRatio,
+      'Speicher (Gerät): ' + (navigator.deviceMemory ? navigator.deviceMemory + ' GB' : 'unbekannt'),
+      'Datenbank: ' + (db ? 'verbunden' : 'nicht verfügbar') + ', Konfig geladen: ' + cfgLoaded + ', Stempel geladen: ' + stampsLoaded,
+      'Speicherstatus: ' + saveState + ', Seiten-Speicher: ' + (artifact ? 'ja' : 'nein'),
+      'Anmeldung: ' + mode + ', Konto erkannt: ' + (uid ? 'ja' : 'nein') + ', Person gewählt: ' + (me ? 'ja' : 'nein'),
+      'Anzahl: Personen ' + state.people.length + ', Aufgaben ' + state.tasks.length + ', Stempel ' + state.done.length + ', Zuständigkeiten ' + Object.keys(state.claims).length,
+      'Woche: ' + (ui.off || 0) + ', Datenversion: ' + state.v,
+      'Letzte Fehler (' + errs.length + '):',
+      ...(errs.length ? errs.map(e => '  ' + e.at + ' [' + e.step + '] ' + e.msg) : ['  keine'])
+    ].join('\n');
+  }
+  function reportUrl() {
+    const errs = ls.get(ERR_KEY, []);
+    const title = 'Diagnose ' + VERSION + ': ' + (errs.length ? errs[errs.length - 1].step + ' – ' + errs[errs.length - 1].msg.slice(0, 60) : 'Bericht');
+    const body = ('Was ist passiert? (optional)\n\n\n```\n' + diagText() + '\n```').slice(0, 6000);
+    return 'https://github.com/' + REPO + '/issues/new?labels=diagnose&title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
+  }
+
   const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
   const ws = () => H.addDays(H.weekStart(today()), ui.off * 7);
   const color = pid => { const i = state.people.findIndex(p => p.id === pid); return i < 0 ? '#9a93ad' : COLORS[i % COLORS.length]; };
@@ -149,7 +188,7 @@
     if (!jobs.length) return;
     saveState = 'pending'; setSave();
     try { await Promise.all(jobs); saveState = 'saved'; }
-    catch (e) { saveState = e && e.code === 'invalid_argument' ? 'readonly' : e && e.code === 'quota_exceeded' ? 'full' : 'error'; }
+    catch (e) { logErr('speichern', e); saveState = e && e.code === 'invalid_argument' ? 'readonly' : e && e.code === 'quota_exceeded' ? 'full' : 'error'; }
     setSave();
   }
   // Neu zeichnen, außer jemand tippt gerade in ein Feld (dann nach dem Verlassen)
@@ -160,7 +199,7 @@
   }
   function connectDb(d) {
     db = d;
-    const timer = setTimeout(() => { if (!dbReady) { saveState = 'slow'; setSave(); } }, 10000);
+    const timer = setTimeout(() => { if (!dbReady) { logErr('laden', 'Datenbank antwortet nicht (10 s)'); saveState = 'slow'; setSave(); } }, 10000);
     const ready = () => { if (cfgLoaded && stampsLoaded && !dbReady) { dbReady = true; clearTimeout(timer); saveState = 'saved'; setSave(); } };
     db.doc('config/main').onSnapshot(snap => {
       if (snap.exists) {
@@ -170,12 +209,12 @@
       }
       if (!snap.metadata.fromCache) { cfgLoaded = true; ready(); }
       liveRender();
-    }, () => { saveState = 'error'; setSave(); });
+    }, e => { logErr('laden', e); saveState = 'error'; setSave(); liveRender(); });
     db.collection('stamps').onSnapshot(q => {
       state = { ...state, done: H.fromStampDocs(q.docs.map(x => x.data())) };
       if (!q.metadata.fromCache) { stampsLoaded = true; ready(); }
       liveRender();
-    }, () => { saveState = 'error'; setSave(); });
+    }, e => { logErr('laden', e); saveState = 'error'; setSave(); liveRender(); });
   }
 
   function commit(next, msg) {
@@ -189,7 +228,7 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       try { await artifact.publish(H.buildDoc(state)); saveState = 'saved'; }
-      catch (e) { saveState = /not_(granted|writer)/.test(String(e && (e.code || e.message || e))) ? 'readonly' : 'error'; }
+      catch (e) { logErr('seite-speichern', e); saveState = /not_(granted|writer)/.test(String(e && (e.code || e.message || e))) ? 'readonly' : 'error'; }
       setSave();
     }, 700);
   }
@@ -207,8 +246,16 @@
       const n = new Date(), at = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
       const r = H.tapTask(state, taskId, me, H.markDate(ws(), today()), ui.off ? undefined : at);
       if (r.action === 'none') return toast('Schon erledigt von ' + H.personName(state, r.by));
-      commit(r.state, r.action === 'add' ? YAY[Math.floor(Math.random() * YAY.length)] : 'Stempel entfernt');
-    } catch (e) { toast(e.message || 'Hat nicht geklappt'); }
+      commit(r.state, r.released ? 'Erledigt und wieder frei' : YAY[Math.floor(Math.random() * YAY.length)]);
+    } catch (e) { logErr('stempeln', e); toast(e.message || 'Hat nicht geklappt'); }
+  }
+  function finish(areaId) {
+    try {
+      const n = new Date(), at = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+      const r = H.finishArea(state, areaId, me, H.markDate(ws(), today()), ui.off ? undefined : at, ws());
+      const a = state.areas.find(x => x.id === areaId);
+      commit(r.state, (a ? a.name : 'Bereich') + ' geschafft! ' + r.added.length + ' Stempel, wieder frei');
+    } catch (e) { logErr('abhaken', e); toast(e.message || 'Hat nicht geklappt'); }
   }
 
   let toastT;
@@ -293,7 +340,11 @@
       const owner = H.areaOwner(state, a.id);
       return `<section class="area" style="--c:var(${AREA_VAR[a.color] || '--lilac'})" data-area="${esc(a.id)}">
         <div class="ahead"><div class="ttl"><h2><span class="ico" aria-hidden="true">${esc(H.areaIcon(a))}</span>${esc(a.name)}</h2><div class="load">≈ ${Math.round(H.areaLoad(state, a.id))} Punkte pro Woche</div></div><span class="cnt">${doneN}/${all.length}</span>
-          <button class="take ${owner === me ? 'on' : ''}" data-take="${esc(a.id)}">${owner === me ? 'Meins' : owner !== undefined ? esc(H.personName(state, owner)) : 'Übernehmen'}</button></div>
+          ${owner === me
+            ? `<button class="take on" data-finish="${esc(a.id)}" aria-label="${esc(a.name)} fertig abhaken">✓ Fertig</button><button class="take" data-take="${esc(a.id)}" aria-label="${esc(a.name)} wieder abgeben">Abgeben</button>`
+            : owner !== undefined
+              ? `<span class="taken" title="Hat sich ${esc(H.personName(state, owner))} vorgenommen">${avatar(owner, 22)}${esc(H.personName(state, owner))} ist dran</span>`
+              : `<button class="take" data-take="${esc(a.id)}" aria-label="${esc(a.name)} übernehmen">Übernehmen</button>`}</div>
         ${tasks.map(t => taskRow(t, a, w)).join('')}</section>`;
     }).join('');
     const empty = ui.filter === 'mine' ? 'Du hast noch nichts übernommen. Tippe bei einer Aufgabe auf „wer?“ oder bei einem Bereich auf „Übernehmen“.'
@@ -316,6 +367,7 @@
       <div class="openline">${open ? `Noch ${open} ${open === 1 ? 'Aufgabe' : 'Aufgaben'} offen diese Woche` : 'Alles geschafft diese Woche!'}</div>
     </div></header>
     <main class="wrap">
+      ${newErrors() ? `<div class="errbar" role="alert"><span>Es gab einen Fehler. Fehlerbericht senden?</span><a class="btn" id="errya" href="${esc(reportUrl())}" target="_blank" rel="noopener">Ja</a><button class="btn ghost" id="errno">Nein</button></div>` : ''}
       <div class="tools" role="toolbar">
         ${[['all', 'Alle'], ['mine', 'Meine'], ['open', 'Offen']].map(([k, l]) => `<button class="chip" data-filter="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}
         <span class="grow"></span><span class="save" id="save" role="status"></span>
@@ -392,10 +444,17 @@
       ${state.areas.map(a => `<p class="mini" style="margin:14px 0 2px;font-weight:800">${esc(a.name)}</p>` + state.tasks.filter(t => t.area === a.id).map(t =>
         `<div class="row"><span>${esc(H.taskIcon(t))} ${esc(t.name)} <span class="mini">· ${H.FREQ[t.freq].label}</span></span><span class="mini">${H.taskPts(t)} Pkt</span><button class="btn x" data-rmtask="${esc(t.id)}" aria-label="${esc(t.name)} löschen">×</button></div>`).join('')).join('')}
       </div>
+      <h3>Diagnose</h3>
+      <p class="mini">Wenn etwas nicht klappt: Bericht an Claude schicken. Öffnet ein vorausgefülltes GitHub-Issue, das du nur noch absendest. Das Issue ist öffentlich und enthält nur technische Daten, keine Namen oder Aufgaben.</p>
+      <pre class="diag" id="diag">${esc(diagText())}</pre>
+      <div class="row"><a class="btn" id="report" href="${esc(reportUrl())}" target="_blank" rel="noopener">Fehlerbericht an Claude senden</a><button class="btn ghost" id="copydiag">Kopieren</button></div>
       <h3>Konto</h3>
       <div class="row"><span class="mini" style="flex:1">${mode === 'account' ? 'Angemeldet über dein Claude-Konto.' : 'Ohne Konto, nur auf diesem Gerät gemerkt.'}</span><button class="btn ghost" id="logout">Abmelden</button></div>
     </div></div>`;
   }
+
+  // Neue Fehler seit dem letzten Fragen?
+  function newErrors() { return ls.get(ERR_KEY, []).length > ls.get(SEEN_KEY, 0); }
 
   function render() {
     if (!me || !state.people.some(p => p.id === me)) { me = null; gate(); return; }
@@ -404,6 +463,7 @@
 
   // ---------- Ereignisse ----------
   document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('#errya, #report')) { ls.set(SEEN_KEY, ls.get(ERR_KEY, []).length); setTimeout(render, 50); return; }
     const b = e.target.closest('button');
     if (!b) {
       if (e.target.id === 'overlay') { ui.settings = ui.profile = ui.cfg = false; ui.detail = null; render(); return; }
@@ -424,7 +484,8 @@
       return;
     }
     if (d.claim) return act(() => H.cycleClaim(state, d.claim, me));
-    if (d.take) return act(() => H.claimArea(state, d.take, me));
+    if (d.take) { const mine = H.areaOwner(state, d.take) === me; return act(() => H.claimArea(state, d.take, me), mine ? 'Wieder frei' : 'Vorgenommen! Abhaken mit „✓ Fertig“'); }
+    if (d.finish) return finish(d.finish);
     if (d.filter) { ui.filter = d.filter; return render(); }
     if (d.rmperson) return act(() => H.removePerson(state, d.rmperson), 'Person entfernt');
     if (d.dis) return act(() => H.setEffort(state, d.dis, { dislike: Number(d.v) }));
@@ -439,6 +500,8 @@
       case 'logout': return doLogout();
       case 'cfg': ui.cfg = true; return render();
       case 'dclose': ui.detail = null; return render();
+      case 'errno': ls.set(SEEN_KEY, ls.get(ERR_KEY, []).length); return render();
+      case 'copydiag': try { navigator.clipboard.writeText(diagText()).then(() => toast('Kopiert'), () => toast('Kopieren nicht möglich')); } catch (e) { toast('Kopieren nicht möglich'); } return;
       case 'cfgclose': ui.cfg = false; return render();
       case 'cfgreset': return act(() => H.resetEffort(state), 'Vorschlag wiederhergestellt');
       case 'profile': ui.profile = true; return render();

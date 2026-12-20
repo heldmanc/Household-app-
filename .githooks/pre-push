@@ -1,0 +1,2 @@
+#!/bin/sh
+npm test || { echo "Tests rot – Push abgebrochen."; exit 1; }
