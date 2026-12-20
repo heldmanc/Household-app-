@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Chewy&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Lobster&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap');
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#0f0e12);--ink:light-dark(#17151c,#f6f5f8);--soft:light-dark(#5d5966,#b4b0bd);
@@ -328,3 +328,11 @@ h1,.fold h2,.score .num,.sheet h2,.gate h1{font-family:"Chewy","Fredoka",Nunito,
 /* iPhone: Notch und Home-Leiste freihalten (nur aktiv mit viewport-fit=cover in der installierten App) */
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .toast{bottom:calc(20px + env(safe-area-inset-bottom))}
+
+/* v2.1: Lobster (Jazzclub-Schild), Zähler direkt unter dem Titel */
+h1,.fold h2,.score .num,.sheet h2,.gate h1{font-family:"Lobster","Fredoka",Nunito,sans-serif;font-weight:400;letter-spacing:.2px}
+.band .top{align-items:flex-start}
+.tblock{display:grid;gap:0;min-width:0}
+.tblock h1{line-height:1.05;overflow-wrap:anywhere}
+.tblock .openline{font-size:12.5px;font-weight:700;padding:0;min-height:0;margin-top:2px}
+.hrow{margin-top:10px}

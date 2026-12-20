@@ -253,3 +253,16 @@ test('Haushalts-Check: Termin wählen, Erinnerung, „Besprochen“ plant den n�
   assert.equal(await page.locator('.checkin').count(), 0, 'in 7 Tagen noch keine Erinnerung');
   assert.deepEqual(errors, []);
 });
+
+test('Name der App: in den Einstellungen änderbar, Zähler steht direkt unter dem Titel', async () => {
+  const { page, errors } = await open(browser, fresh(), { withPlatform: false });
+  await page.getByRole('button', { name: /Person A/ }).click();
+  assert.match(await page.locator('.tblock .openline').textContent(), /offen diese Woche/);
+  await page.locator('#menu').click(); await page.locator('#settings').click();
+  await page.fill('#apptitle', 'Katzenhaus'); await page.locator('#apptitle').dispatchEvent('change');
+  await page.locator('#close').click();
+  assert.match(await page.locator('h1').textContent(), /^Katzenhaus/);
+  await page.reload(); await page.waitForSelector('.band');
+  assert.match(await page.locator('h1').textContent(), /^Katzenhaus/, 'bleibt gespeichert');
+  assert.deepEqual(errors, []);
+});

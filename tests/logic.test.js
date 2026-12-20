@@ -420,3 +420,12 @@ test('Haushalts-Check: Termin setzen, Status, nächster Termin', () => {
   assert.equal(H.setReview(s, null).review, undefined);
   assert.equal(H.readState(JSON.stringify(s)).review, '2026-12-22', 'übersteht Laden');
 });
+
+test('Titel: änderbar, gekürzt, leer = Standard, wird gespeichert', () => {
+  let s = H.setTitle(H.defaultState(), '  Katzenhaus Kreuzberg  ');
+  assert.equal(H.appTitle(s), 'Katzenhaus Kreuzberg');
+  assert.equal(H.configOf(s).title, 'Katzenhaus Kreuzberg');
+  assert.equal(H.readState(JSON.stringify(s)).title, 'Katzenhaus Kreuzberg');
+  assert.equal(H.appTitle(H.setTitle(s, '   ')), 'Unser Haushalt');
+  assert.equal(H.setTitle(s, 'x'.repeat(80)).title.length, 40);
+});

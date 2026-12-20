@@ -17,7 +17,7 @@
   const hot = window.claude && window.claude.hot;
 
   // ---------- Diagnose (Standard aller Apps) ----------
-  const VERSION = '2.0.0';
+  const VERSION = '2.1.0';
   const REPO = 'heldmanc/Household-app-';
   const ERR_KEY = 'hh-errs', SEEN_KEY = 'hh-errs-seen';
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -390,7 +390,8 @@
     $('#app').innerHTML = `
     <header class="band"><div class="wrap">
       <div class="top">
-        <h1>Unser Haushalt<svg class="bow" viewBox="0 0 40 22" aria-hidden="true"><path d="M20 11 L2 1 Q0 11 2 21Z M20 11 L38 1 Q40 11 38 21Z" fill="#e9b949"/><circle cx="20" cy="11" r="4.5" fill="#fff"/></svg></h1>
+        <div class="tblock"><h1>${esc(H.appTitle(state))}<svg class="bow" viewBox="0 0 40 22" aria-hidden="true"><path d="M20 11 L2 1 Q0 11 2 21Z M20 11 L38 1 Q40 11 38 21Z" fill="#e9b949"/><circle cx="20" cy="11" r="4.5" fill="#2a2320"/></svg></h1>
+        <span class="openline">${open ? `Noch ${open} ${open === 1 ? 'Aufgabe' : 'Aufgaben'} offen diese Woche` : 'Alles geschafft diese Woche!'}</span></div>
         <button class="me hello gear" id="menu" title="Einstellungen" aria-label="Einstellungen">⚙️<span class="sr">Hallo <b>${esc(meP ? meP.name : '')}</b>, Einstellungen</span></button>
       </div>
       <div class="hrow">
@@ -399,9 +400,6 @@
           <span class="sc"><span class="num">${tot[p.id]}</span><span class="nm">${esc(p.name)}</span></span>
           ${wk[p.id] ? `<span class="wk" title="+${wk[p.id]} diese Woche" aria-label="+${wk[p.id]} diese Woche">+${wk[p.id]}</span>` : ''}</div>`).join('')}
           ${reviewChip}</div>
-      </div>
-      <div class="hfoot">
-        <span class="openline">${open ? `Noch ${open} ${open === 1 ? 'Aufgabe' : 'Aufgaben'} offen diese Woche` : 'Alles geschafft diese Woche!'}</span>
       </div>
     </div></header>
     <main class="wrap">
@@ -518,6 +516,8 @@
     const areaOpts = state.areas.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
     return `<div class="overlay" id="overlay"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh">
       <div class="row"><h2 id="sh" style="flex:1">Einstellungen</h2><button class="btn ghost" id="close">Fertig</button></div>
+      <h3>Name der App</h3>
+      <div class="row"><input id="apptitle" value="${esc(H.appTitle(state))}" maxlength="40" aria-label="Name der App" placeholder="${esc(H.DEFAULT_TITLE)}"></div>
       <h3>Personen (${state.people.length})</h3>
       <p class="mini">Wie viele wohnen mit? Bis zu ${H.MAX_PEOPLE} Personen.</p>
       ${state.people.map(p => `<div class="row">${avatar(p.id, 36)}
@@ -621,6 +621,7 @@
     if (mn) act(() => H.setEffort(state, mn, { min: Number(e.target.value) }));
     const pt = e.target.dataset && e.target.dataset.pts;
     if (pt) act(() => H.setPts(state, pt, e.target.value), 'Punkte angepasst');
+    if (e.target.id === 'apptitle') act(() => H.setTitle(state, e.target.value), 'Name geändert');
     if (e.target.id === 'pfile' && e.target.files[0])
       shrink(e.target.files[0]).then(img => act(() => H.setAvatar(state, me, { img }), 'Schickes Foto!')).catch(err => toast(err.message));
   });

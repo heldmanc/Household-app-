@@ -374,6 +374,16 @@
     return r;
   }
 
+  // Titel der App (oben), änderbar in den Einstellungen; leer = Standard
+  const DEFAULT_TITLE = 'Unser Haushalt';
+  function setTitle(state, title) {
+    const s = clone(state);
+    const t = String(title || '').trim().slice(0, 40);
+    if (!t || t === DEFAULT_TITLE) delete s.title; else s.title = t;
+    return s;
+  }
+  const appTitle = state => state.title || DEFAULT_TITLE;
+
   // ---------- Haushalts-Check (gemeinsame Besprechung) ----------
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   function setReview(state, date) {
@@ -539,6 +549,7 @@
   function configOf(state) {
     const c = { v: state.v, people: state.people, areas: state.areas, tasks: state.tasks, claims: state.claims };
     if (state.review) c.review = state.review;
+    if (state.title) c.title = state.title;
     return c;
   }
   const stampKey = e => ymd(weekStart(parseYmd(e.d))) + '_' + e.by;
@@ -574,7 +585,7 @@
   const api = {
     FREQ, AREAS, defaultState, ymd, parseYmd, addDays, weekStart, daysBetween, isoWeek,
     doneIn, taskStatus, markDate, tapTask, finishArea, history, addDone, removeDone, cycleClaim, areaOwner, claimArea,
-    addTask, removeTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, totalScores, setReview, reviewStatus, nextReview, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate, configOf, toStampDocs, fromStampDocs, dbChanges
+    addTask, removeTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, totalScores, setTitle, appTitle, DEFAULT_TITLE, setReview, reviewStatus, nextReview, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate, configOf, toStampDocs, fromStampDocs, dbChanges
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HH = api;
