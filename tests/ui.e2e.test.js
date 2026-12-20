@@ -15,7 +15,7 @@ test('Ohne Konto: Auswahl der Person, dann Wochenansicht mit allen Bereichen', a
   await page.getByRole('button', { name: /Person A/ }).click();
   assert.equal(await page.locator('section.area').count(), 8);
   assert.match(await page.locator('.hello').textContent(), /Person A/);
-  assert.match(await page.locator('#save').textContent(), /nur auf diesem Gerät/);
+  assert.equal(await page.locator('#save').isHidden(), true, 'kein Speicher-Hinweis ohne Problem');
   assert.deepEqual(errors, []);
 });
 
@@ -213,7 +213,7 @@ test('Kompakter Kopf: Profilbild oben rechts, Punkte insgesamt als Chips, Erklä
   await page.locator('#menu').click(); await page.locator('#profile').click();
   assert.equal(await page.locator('#ph').count(), 1, 'Profilbild öffnet Profil');
   await page.keyboard.press('Escape');
-  await page.locator('#explain').click();
+  await page.locator('#menu').click(); await page.locator('#explain').click();
   assert.match(await page.locator('#eh').textContent(), /So funktioniert/);
   assert.match(await page.locator('.sheet').textContent(), /Punkte[\s\S]*Übernehmen[\s\S]*Haushalts-Check/);
   await page.locator('#eclose').click();
@@ -244,7 +244,7 @@ test('Haushalts-Check: Termin wählen, Erinnerung, „Besprochen“ plant den n�
   assert.match(await page.locator('.checkin').textContent(), /Fällig: Haushalts-Check/);
   await page.locator('#reviewdone').click();
   assert.equal(await page.locator('.checkin').count(), 0);
-  assert.match(await page.locator('#review').textContent(), /Check-in/);
+  assert.match(await page.locator('#review').getAttribute('aria-label'), /Haushalts-Check/);
   await page.locator('#review').click();
   assert.equal(await page.locator('#rdate').inputValue(), H.ymd(H.addDays(t, 28)));
   await page.locator('[data-rin="7"]').click();

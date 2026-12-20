@@ -169,3 +169,17 @@ test('Journey: Bereich, den jemand anderes übernommen hat, zeigt „ist dran“
   await stamp(page, 'shower'); // Mitmachen geht trotzdem
   assert.match(await page.locator('[data-area="bad"] .taken').textContent(), /Ben ist dran/, 'Bens Vorhaben bleibt');
 });
+
+test('Eigenständige App (ohne Claude): Stempel und Namen bleiben nach Neuladen auf dem Gerät', async () => {
+  const { page, errors } = await open(browser, writePage(H.buildDoc(H.defaultState()), 'tmp-j13.html'), { withPlatform: false });
+  await page.getByRole('button', { name: /Person A/ }).click();
+  await stamp(page, 'shower');
+  await page.locator('#menu').click(); await page.locator('#settings').click();
+  await page.fill('#name-p1', 'Christian'); await page.locator('#name-p1').dispatchEvent('change');
+  await page.locator('#close').click();
+  await page.reload(); await page.waitForSelector('.band');
+  assert.equal(await page.locator('[data-task="shower"] .stamp').count(), 1, 'Stempel noch da');
+  assert.match(await page.locator('.hello').textContent(), /Christian/);
+  assert.equal(await page.locator('.score .num').first().textContent(), '3');
+  assert.deepEqual(errors, []);
+});

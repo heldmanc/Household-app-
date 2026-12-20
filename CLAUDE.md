@@ -10,12 +10,15 @@ Gemeinsamer Putzplan mit Stempeln, Aufwandspunkten und Tuxedo-Katzen. Läuft als
 | `app.js` | Oberfläche, Datenbank-Anbindung (`db`), Diagnose (`logErr`, `diagText`, Bericht-Link) |
 | `app.css` | Tuxedo-Design, hell/dunkel |
 | `index.html` | Mit `npm run build` erzeugt; enthält nur noch den Startzustand (Fallback ohne Datenbank) |
+| `scripts/build-pwa.js` | Baut die eigenständige, installierbare Web-App nach `dist/` + `Unser-Haushalt-App.zip` (Manifest, Icons, Service Worker) |
 
 Daten liegen in der Artifact-Datenbank:
 - `config/main` – Personen, Bereiche, Aufgaben, Zuständigkeiten
 - `stamps/<Montag>_<Person>` – alle Stempel einer Person in einer Woche (jede Person schreibt nur ihre Dokumente)
 
 Capabilities: `artifact`, `user`, `db`. Ohne `db` (Vorschau/Tests) fällt die App auf `artifact.publish` bzw. lokal zurück.
+
+Eigenständige Web-App (PWA, `dist/`): läuft ohne Claude, Daten nur in `localStorage` des Geräts (kein Abgleich zwischen Personen). Installation: über https-Adresse öffnen → iPhone Safari „Teilen → Zum Home-Bildschirm“, Android Chrome „App installieren“. Getestet mit WebKit (iPhone 14) und Chromium (Pixel 7), offline inklusive.
 
 ## Arbeitsweise (für jede Änderung)
 1. Zuerst offene Diagnose-Issues lesen: `curl -s "https://api.github.com/repos/heldmanc/Household-app-/issues?state=open&per_page=20"`.
@@ -39,7 +42,8 @@ Capabilities: `artifact`, `user`, `db`. Ohne `db` (Vorschau/Tests) fällt die Ap
 npm install
 npm test            # alles
 npm run test:unit   # Logik
-npm run test:e2e    # Browser (Playwright, Chromium)
+npm run test:e2e    # Browser (Playwright: Chromium, WebKit/iPhone für PWA)
 npm run build       # index.html aus Startzustand
+npm run build:pwa   # installierbare Web-App + ZIP
 npm run hooks       # pre-push-Hook aktivieren
 ```

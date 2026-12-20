@@ -6,9 +6,10 @@
   "scripts": {
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "TZ=Europe/Berlin node --test tests/logic.test.js",
-    "test:e2e": "TZ=Europe/Berlin node --test --test-concurrency=1 tests/ui.e2e.test.js tests/journeys.e2e.test.js tests/db.e2e.test.js",
+    "test:e2e": "TZ=Europe/Berlin node --test --test-concurrency=1 tests/ui.e2e.test.js tests/journeys.e2e.test.js tests/db.e2e.test.js tests/pwa.e2e.test.js",
     "build": "node -e \"const H=require('./logic.js');require('fs').writeFileSync('index.html',H.buildDoc(H.defaultState()))\"",
-    "hooks": "git config core.hooksPath .githooks"
+    "hooks": "git config core.hooksPath .githooks",
+    "build:pwa": "node scripts/build-pwa.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"

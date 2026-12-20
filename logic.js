@@ -474,9 +474,17 @@
     return JSON.stringify(state).replace(/</g, '\\u003c');
   }
 
-  function buildDoc(state) {
+  // opts.pwa: eigenständige, installierbare Web-App (Manifest, iPhone-Tags, Offline-Service-Worker)
+  function buildDoc(state, opts = {}) {
+    const pwa = opts.pwa ? '<link rel="manifest" href="manifest.webmanifest">\n' +
+      '<meta name="theme-color" content="#f6efdf">\n' +
+      '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n' +
+      '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n' +
+      '<meta name="apple-mobile-web-app-title" content="Haushalt">\n' +
+      '<link rel="apple-touch-icon" href="icons/icon-180.png">\n<link rel="icon" type="image/png" href="icons/icon-192.png">\n' : '';
+    const sw = opts.pwa ? '<script>if (\'serviceWorker\' in navigator) addEventListener(\'load\', () => navigator.serviceWorker.register(\'sw.js\').catch(() => {}));</script>\n' : '';
     return '<!DOCTYPE html>\n<html lang="de">\n<head>\n<meta charset="utf-8">\n' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1' + (opts.pwa ? ', viewport-fit=cover' : '') + '">\n' + pwa +
       '<title>Unser Haushalt</title>\n' +
       '<meta name="claude:search" content="Gemeinsamer Putzplan für einen Haushalt mit Katzen. Aufgaben sind nach Räumen gruppiert, jede mit eigenem Rhythmus. Man hakt erledigte Aufgaben ab, sieht wer was gemacht hat und kann Bereiche übernehmen. Bunte, verspielte Wochenansicht wie ein Haushaltsplan oder Chore-Tracker.">\n' +
       '<link rel="preconnect" href="https://fonts.googleapis.com">\n' +
@@ -484,7 +492,7 @@
       '<link rel="stylesheet" href="app.css">\n</head>\n<body>\n' +
       '<div id="app"><p class="boot">Miau … lädt</p></div>\n' +
       '<script id="state" type="application/json">' + serialize(state) + '</script>\n' +
-      '<script src="logic.js"></script>\n<script src="app.js"></script>\n</body>\n</html>\n';
+      '<script src="logic.js"></script>\n<script src="app.js"></script>\n' + sw + '</body>\n</html>\n';
   }
 
   function readState(text) {

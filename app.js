@@ -17,7 +17,7 @@
   const hot = window.claude && window.claude.hot;
 
   // ---------- Diagnose (Standard aller Apps) ----------
-  const VERSION = '1.9.0';
+  const VERSION = '2.0.0';
   const REPO = 'heldmanc/Household-app-';
   const ERR_KEY = 'hh-errs', SEEN_KEY = 'hh-errs-seen';
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -229,13 +229,17 @@
     }, e => { logErr('laden', e); saveState = 'error'; setSave(); liveRender(); });
   }
 
+  // Eigenständige App (ohne Claude): Daten bleiben auf diesem Gerät
+  const LOCAL_KEY = 'hh-state';
+  function saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) { logErr('lokal-speichern', e); } }
+
   function commit(next, msg) {
     const prev = state;
     state = next;
     render();
     if (msg) toast(msg);
     if (db) { persist(prev, next); return; }
-    if (!artifact) { saveState = 'local'; setSave(); return; }
+    if (!artifact) { saveLocal(); saveState = 'local'; setSave(); return; }
     saveState = 'pending'; setSave();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
@@ -246,6 +250,9 @@
   }
   function setSave() {
     const el = $('#save'); if (!el) return;
+    // Nur Probleme zeigen; „gespeichert“, „speichert …“ und „nur lokal“ bleiben unsichtbar
+    if (!['error', 'readonly', 'full', 'slow'].includes(saveState)) { el.textContent = ''; el.hidden = true; return; }
+    el.hidden = false;
     el.textContent = { idle: '', pending: 'speichert …', saved: 'gespeichert', local: 'nur auf diesem Gerät, wird nicht geteilt', readonly: 'nur Lesen: keine Bearbeitungsrechte', error: 'Speichern fehlgeschlagen, bitte nochmal', full: 'Speicher voll', slow: 'Verbindung langsam, Daten evtl. nicht aktuell' }[saveState];
   }
   function act(fn, msg) {
@@ -378,8 +385,8 @@
     const empty = ui.filter === 'mine' ? 'Du hast noch nichts übernommen. Tippe bei einer Aufgabe auf „+ zuständig“ oder bei einem Bereich auf „Übernehmen“.'
       : 'Alles erledigt. Die Katzen sind stolz auf euch.';
     const reviewChip = state.review
-      ? `<button class="hchip ${rs === 'later' ? '' : 'hot'}" id="review" aria-label="Haushalts-Check am ${fmtLong(state.review)}">🗓️ Check-in ${rs === 'today' ? 'heute' : rs === 'overdue' ? 'fällig' : fmtLong(state.review)}</button>`
-      : `<button class="hchip" id="review">🗓️ Check-in planen</button>`;
+      ? `<button class="hchip ${rs === 'later' ? '' : 'hot'}" id="review" aria-label="Haushalts-Check am ${fmtLong(state.review)}">🗓️ ${rs === 'today' ? 'Heute' : rs === 'overdue' ? 'Fällig' : (d => `${d.getDate()}. ${MON[d.getMonth()]}`)(H.parseYmd(state.review))}</button>`
+      : `<button class="hchip" id="review" aria-label="Haushalts-Check planen">🗓️ Check-in</button>`;
     $('#app').innerHTML = `
     <header class="band"><div class="wrap">
       <div class="top">
@@ -390,12 +397,11 @@
         <div class="scores" aria-label="Punkte insgesamt">${state.people.map(p => `<div class="score ${tot[p.id] && tot[p.id] === best && state.people.length > 1 ? 'lead' : ''}" style="--pc:${color(p.id)}">
           <span class="crown" aria-hidden="true">👑</span>${avatar(p.id, 38)}
           <span class="sc"><span class="num">${tot[p.id]}</span><span class="nm">${esc(p.name)}</span></span>
-          ${wk[p.id] ? `<span class="wk" title="+${wk[p.id]} diese Woche" aria-label="+${wk[p.id]} diese Woche">+${wk[p.id]}</span>` : ''}</div>`).join('')}</div>
-        ${HERO}
+          ${wk[p.id] ? `<span class="wk" title="+${wk[p.id]} diese Woche" aria-label="+${wk[p.id]} diese Woche">+${wk[p.id]}</span>` : ''}</div>`).join('')}
+          ${reviewChip}</div>
       </div>
       <div class="hfoot">
-        <button class="openline" id="explain">${open ? `Noch ${open} ${open === 1 ? 'Aufgabe' : 'Aufgaben'} offen diese Woche` : 'Alles geschafft diese Woche!'} <span class="how">So funktioniert's ›</span></button>
-        ${reviewChip}
+        <span class="openline">${open ? `Noch ${open} ${open === 1 ? 'Aufgabe' : 'Aufgaben'} offen diese Woche` : 'Alles geschafft diese Woche!'}</span>
       </div>
     </div></header>
     <main class="wrap">
@@ -404,7 +410,9 @@
         ${rs !== 'soon' ? '<button class="btn" id="reviewdone">Besprochen ✓</button>' : ''}<button class="btn ghost" id="review2">Ändern</button></div>` : ''}
       <div class="tools" role="toolbar">
         ${[['all', 'Alle'], ['mine', 'Meine'], ['open', 'Offen']].map(([k, l]) => `<button class="chip" data-filter="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}
-        <button class="chip ghosty" id="foldall">${collapsed.size >= state.areas.length ? 'Expand' : 'Collapse'}</button>
+        <button class="chip icon ghosty" id="foldall" aria-label="${collapsed.size >= state.areas.length ? 'Expand: alle aufklappen' : 'Collapse: alle zuklappen'}" title="${collapsed.size >= state.areas.length ? 'Expand' : 'Collapse'}">${collapsed.size >= state.areas.length
+          ? '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 9l5-5 5 5M7 15l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+          : '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 4l5 5 5-5M7 20l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</button>
         <span class="grow"></span><span class="save" id="save" role="status"></span>
       </div>
       <div class="areas">${areas || `<div class="empty">${catHead('#e9b949', 80)}<p>${empty}</p></div>`}</div>
@@ -632,8 +640,9 @@
     if (saved && typeof saved.off === 'number') ui = { ...ui, ...saved, settings: !!saved.settings, profile: !!saved.profile, cfg: !!saved.cfg, detail: saved.detail || null, explain: !!saved.explain, review: !!saved.review, menu: !!saved.menu, off: 0 };
     if (hot) hot.snapshot(() => ui);
     try { const l = localStorage.getItem('hh-me'); if (l) me = l; } catch (e) {}
-    render();
     const use = window.claude && window.claude.use;
+    if (!use) { try { const saved = localStorage.getItem(LOCAL_KEY); if (saved) state = H.readState(saved); } catch (e) { logErr('lokal-laden', e); } }
+    render();
     if (!use) { saveState = 'local'; setSave(); return; }
     window.claude.use('db').then(d => {
       if (d) return connectDb(d);

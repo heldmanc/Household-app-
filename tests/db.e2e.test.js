@@ -22,7 +22,7 @@ test('Leere Datenbank: App startet mit eingebetteter Liste und schreibt erst bei
   assert.equal(keys.length, 1);
   assert.match(keys[0], /^stamps\/\d{4}-\d{2}-\d{2}_p1$/);
   assert.equal(store[keys[0]].items[0].t, 'dw-out');
-  assert.match(await page.locator('#save').textContent(), /gespeichert/);
+  assert.equal(await page.locator('#save').isHidden(), true, 'kein „gespeichert“-Hinweis');
   assert.equal(await page.evaluate(() => window.__published.length), 0, 'Seite wird nicht mehr neu veröffentlicht');
   assert.deepEqual(errors, []);
 });
