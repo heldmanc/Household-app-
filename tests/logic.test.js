@@ -429,3 +429,26 @@ test('Titel: änderbar, gekürzt, leer = Standard, wird gespeichert', () => {
   assert.equal(H.appTitle(H.setTitle(s, '   ')), 'Unser Haushalt');
   assert.equal(H.setTitle(s, 'x'.repeat(80)).title.length, 40);
 });
+
+test('Bereiche bearbeiten: anlegen, umbenennen, Symbol, nur leere löschen', () => {
+  let s = H.addArea(H.defaultState(), 'Balkon', '🌿');
+  const b = s.areas.at(-1);
+  assert.equal(b.id, 'balkon'); assert.equal(H.areaIcon(b), '🌿'); assert.ok(b.color);
+  s = H.updateArea(s, 'balkon', { name: 'Balkon & Garten', icon: '🌻' });
+  assert.equal(s.areas.at(-1).name, 'Balkon & Garten'); assert.equal(s.areas.at(-1).icon, '🌻');
+  assert.throws(() => H.updateArea(s, 'balkon', { name: '  ' }));
+  assert.throws(() => H.removeArea(s, 'bad'), /nicht leer/);
+  s = H.removeArea(s, 'balkon');
+  assert.equal(s.areas.some(a => a.id === 'balkon'), false);
+});
+
+test('Aufgaben bearbeiten: Name, Symbol, Rhythmus, in anderen Bereich verschieben', () => {
+  let s = H.addArea(H.defaultState(), 'Balkon');
+  s = H.updateTask(s, 'plants', { name: 'Pflanzen gießen (alle)', icon: '💧', freq: 'x2', area: 'balkon' });
+  const t = s.tasks.find(x => x.id === 'plants');
+  assert.deepEqual([t.name, t.icon, t.freq, t.area], ['Pflanzen gießen (alle)', '💧', 'x2', 'balkon']);
+  assert.throws(() => H.updateTask(s, 'plants', { freq: 'stündlich' }));
+  assert.throws(() => H.updateTask(s, 'plants', { area: 'dachboden' }));
+  assert.throws(() => H.updateTask(s, 'plants', { icon: '<b>' }));
+  assert.equal(H.updateTask(s, 'plants', { icon: '' }).tasks.find(x => x.id === 'plants').icon, undefined, 'leer = Standard-Symbol');
+});

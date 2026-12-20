@@ -74,6 +74,7 @@ test('Einstellungen: Personen hinzufügen/umbenennen, Aufgaben anlegen/löschen'
   await page.fill('#newtask', 'Spiegel putzen');
   await page.selectOption('#newarea', 'bad'); await page.selectOption('#newfreq', 'x2');
   await page.locator('#addtask').click();
+  await page.locator('[data-node="muell"] summary').click();
   await page.locator('[data-rmtask="paper"]').click();
   await page.locator('#close').click();
   assert.equal(await page.locator('.score').count(), 3);
@@ -265,4 +266,33 @@ test('Name der App: in den Einstellungen änderbar, Zähler steht direkt unter d
   await page.reload(); await page.waitForSelector('.band');
   assert.match(await page.locator('h1').textContent(), /^Katzenhaus/, 'bleibt gespeichert');
   assert.deepEqual(errors, []);
+});
+
+test('App-Einstellungen: Baum aus Bereichen und Aufgaben bearbeiten', async () => {
+  const { page, errors } = await open(browser, fresh(), { withPlatform: false });
+  await page.getByRole('button', { name: /Person A/ }).click();
+  await page.locator('#menu').click(); await page.locator('#settings').click();
+  await page.locator('[data-node="wohnen"] summary').click();
+  await page.fill('[data-tname="plants"]', 'Pflanzen gießen 🌱'); await page.locator('[data-tname="plants"]').dispatchEvent('change');
+  assert.equal(await page.locator('[data-node="wohnen"]').getAttribute('open'), '', 'Ordner bleibt offen');
+  await page.fill('#newareaname', 'Balkon'); await page.fill('#newareaicon', '🌿'); await page.locator('#addarea').click();
+  await page.selectOption('[data-tarea="plants"]', 'balkon');
+  await page.selectOption('[data-tfreq="plants"]', 'x2');
+  assert.equal(await page.locator('[data-rmarea="kueche"]').isDisabled(), true, 'volle Bereiche nicht löschbar');
+  await page.locator('[data-node="eingang"] summary').click();
+  await page.fill('[data-aname="eingang"]', 'Flur'); await page.locator('[data-aname="eingang"]').dispatchEvent('change');
+  await page.locator('#close').click();
+  assert.equal(await page.locator('[data-area="balkon"] [data-task="plants"]').count(), 1, 'verschoben');
+  assert.match(await page.locator('[data-task="plants"] .tname').textContent(), /Pflanzen gießen 🌱/);
+  assert.match(await page.locator('[data-task="plants"] .meta').textContent(), /2× pro Woche/);
+  assert.match(await page.locator('[data-area="eingang"] .fold').textContent(), /Flur/);
+  assert.match(await page.locator('[data-area="balkon"] .fold').textContent(), /🌿/);
+  assert.deepEqual(errors, []);
+});
+
+test('Expand/Collapse-Icon ist mittig', async () => {
+  const { page } = await open(browser, fresh(), { withPlatform: false });
+  await page.getByRole('button', { name: /Person A/ }).click();
+  const [b, i] = await Promise.all([page.locator('#foldall').boundingBox(), page.locator('#foldall svg').boundingBox()]);
+  assert.ok(Math.abs((b.x + b.width / 2) - (i.x + i.width / 2)) < 1.5 && Math.abs((b.y + b.height / 2) - (i.y + i.height / 2)) < 1.5, 'zentriert');
 });

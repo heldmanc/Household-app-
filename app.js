@@ -17,7 +17,7 @@
   const hot = window.claude && window.claude.hot;
 
   // ---------- Diagnose (Standard aller Apps) ----------
-  const VERSION = '2.1.0';
+  const VERSION = '2.2.0';
   const REPO = 'heldmanc/Household-app-';
   const ERR_KEY = 'hh-errs', SEEN_KEY = 'hh-errs-seen';
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -511,13 +511,39 @@
     </div></div>`;
   }
 
+  const treeOpen = new Set(); // aufgeklappte Ordner im Baum (nur während der Sitzung)
+
   function settings() {
     const freqOpts = Object.entries(H.FREQ).map(([k, f]) => `<option value="${k}">${f.label}</option>`).join('');
     const areaOpts = state.areas.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
     return `<div class="overlay" id="overlay"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh">
       <div class="row"><h2 id="sh" style="flex:1">Einstellungen</h2><button class="btn ghost" id="close">Fertig</button></div>
-      <h3>Name der App</h3>
-      <div class="row"><input id="apptitle" value="${esc(H.appTitle(state))}" maxlength="40" aria-label="Name der App" placeholder="${esc(H.DEFAULT_TITLE)}"></div>
+      <h3>App-Einstellungen</h3>
+      <div class="row"><label class="mini" for="apptitle" style="width:100%">Name der App</label><input id="apptitle" value="${esc(H.appTitle(state))}" maxlength="40" placeholder="${esc(H.DEFAULT_TITLE)}"></div>
+      <p class="mini" style="margin-top:14px">Bereiche und Aufgaben: Ordner antippen zum Aufklappen, Felder direkt ändern. Punkte stellt ihr unter „Punkte“ ein.</p>
+      <div class="tree">
+      ${state.areas.map(a => {
+        const ts = state.tasks.filter(t => t.area === a.id);
+        return `<details class="node" data-node="${esc(a.id)}" ${treeOpen.has(a.id) ? 'open' : ''}>
+          <summary><span class="tw" aria-hidden="true">▸</span><span aria-hidden="true">📁</span><span class="nico">${esc(H.areaIcon(a))}</span><b>${esc(a.name)}</b><span class="mini">${ts.length} ${ts.length === 1 ? 'Aufgabe' : 'Aufgaben'}</span></summary>
+          <div class="nbody">
+            <div class="row arearow"><input class="icon-in" data-aicon="${esc(a.id)}" value="${esc(H.areaIcon(a))}" maxlength="8" aria-label="Symbol von ${esc(a.name)}">
+              <input data-aname="${esc(a.id)}" value="${esc(a.name)}" maxlength="40" aria-label="Name des Bereichs ${esc(a.name)}">
+              <button class="btn x" data-rmarea="${esc(a.id)}" aria-label="Bereich ${esc(a.name)} löschen" title="${ts.length ? 'Erst Aufgaben verschieben oder löschen' : 'Bereich löschen'}" ${ts.length ? 'disabled' : ''}>×</button></div>
+            ${ts.map(t => `<div class="leaf" data-leaf="${esc(t.id)}">
+              <input class="icon-in" data-ticon="${esc(t.id)}" value="${esc(H.taskIcon(t))}" maxlength="8" aria-label="Symbol von ${esc(t.name)}">
+              <input class="lname" data-tname="${esc(t.id)}" value="${esc(t.name)}" maxlength="80" aria-label="Name der Aufgabe ${esc(t.name)}">
+              <select data-tfreq="${esc(t.id)}" aria-label="Rhythmus von ${esc(t.name)}">${Object.entries(H.FREQ).map(([k, f]) => `<option value="${k}" ${k === t.freq ? 'selected' : ''}>${f.label}</option>`).join('')}</select>
+              <select data-tarea="${esc(t.id)}" aria-label="Bereich von ${esc(t.name)}">${state.areas.map(x => `<option value="${esc(x.id)}" ${x.id === t.area ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+              <span class="mini">${H.taskPts(t)} Pkt</span>
+              <button class="btn x" data-rmtask="${esc(t.id)}" aria-label="${esc(t.name)} löschen">×</button></div>`).join('')}
+          </div></details>`;
+      }).join('')}
+      </div>
+      <div class="row"><input id="newareaicon" class="icon-in" placeholder="🌿" maxlength="8" aria-label="Symbol des neuen Bereichs"><input id="newareaname" placeholder="Neuer Bereich, z. B. Balkon" maxlength="40"><button class="btn" id="addarea">Bereich hinzufügen</button></div>
+      <h3>Neue Aufgabe</h3>
+      <div class="row"><input id="newicon" class="icon-in" placeholder="🪞" maxlength="8" aria-label="Symbol (Emoji)"><input id="newtask" placeholder="z. B. Spiegel putzen" maxlength="80"></div>
+      <div class="row"><select id="newarea" aria-label="Bereich">${areaOpts}</select><select id="newfreq" aria-label="Rhythmus">${freqOpts}</select><select id="newpts" class="pts" aria-label="Aufwand in Punkten">${ptsOpts(2)}</select><button class="btn" id="addtask">Hinzufügen</button></div>
       <h3>Personen (${state.people.length})</h3>
       <p class="mini">Wie viele wohnen mit? Bis zu ${H.MAX_PEOPLE} Personen.</p>
       ${state.people.map(p => `<div class="row">${avatar(p.id, 36)}
@@ -525,14 +551,6 @@
         <span class="mini">${p.uid ? 'angemeldet' : 'noch nicht angemeldet'}</span>
         <button class="btn x" data-rmperson="${esc(p.id)}" aria-label="${esc(p.name)} entfernen" ${state.people.length <= 1 ? 'disabled' : ''}>×</button></div>`).join('')}
       <div class="row"><input id="newperson" placeholder="Name der neuen Person" maxlength="20"><button class="btn" id="addperson" ${state.people.length >= H.MAX_PEOPLE ? 'disabled' : ''}>Person hinzufügen</button></div>
-      <h3>Neue Aufgabe</h3>
-      <div class="row"><input id="newicon" class="icon-in" placeholder="🪞" maxlength="8" aria-label="Symbol (Emoji)"><input id="newtask" placeholder="z. B. Spiegel putzen" maxlength="80"></div>
-      <div class="row"><select id="newarea" aria-label="Bereich">${areaOpts}</select><select id="newfreq" aria-label="Rhythmus">${freqOpts}</select><select id="newpts" class="pts" aria-label="Aufwand in Punkten">${ptsOpts(2)}</select><button class="btn" id="addtask">Hinzufügen</button></div>
-      <h3>Aufgaben</h3>
-      <p class="mini">Die Punkte stellt ihr gemeinsam im Punkte-Konfigurator ein.</p><div class="tlist">
-      ${state.areas.map(a => `<p class="mini" style="margin:14px 0 2px;font-weight:800">${esc(a.name)}</p>` + state.tasks.filter(t => t.area === a.id).map(t =>
-        `<div class="row"><span>${esc(H.taskIcon(t))} ${esc(t.name)} <span class="mini">· ${H.FREQ[t.freq].label}</span></span><span class="mini">${H.taskPts(t)} Pkt</span><button class="btn x" data-rmtask="${esc(t.id)}" aria-label="${esc(t.name)} löschen">×</button></div>`).join('')).join('')}
-      </div>
       <h3>Diagnose</h3>
       <p class="mini">Wenn etwas nicht klappt: Bericht an Claude schicken. Öffnet ein vorausgefülltes GitHub-Issue, das du nur noch absendest. Das Issue ist öffentlich und enthält nur technische Daten, keine Namen oder Aufgaben.</p>
       <pre class="diag" id="diag">${esc(diagText())}</pre>
@@ -581,6 +599,7 @@
     if (d.rmperson) return act(() => H.removePerson(state, d.rmperson), 'Person entfernt');
     if (d.dis) return act(() => H.setEffort(state, d.dis, { dislike: Number(d.v) }));
     if (d.emoji) return act(() => H.setAvatar(state, me, { emoji: d.emoji }), 'Neues Profilbild!');
+    if (d.rmarea) return act(() => H.removeArea(state, d.rmarea), 'Bereich gelöscht');
     if (d.rmtask) return act(() => H.removeTask(state, d.rmtask), 'Aufgabe gelöscht');
     switch (b.id) {
       case 'prev': ui.off--; return render();
@@ -611,9 +630,12 @@
       case 'pupload': return $('#pfile').click();
       case 'pemoji-set': return act(() => H.setAvatar(state, me, { emoji: $('#pemoji').value }), 'Emoji gespeichert');
       case 'addperson': return act(() => H.addPerson(state, $('#newperson').value), 'Willkommen im Haushalt!');
+      case 'addarea': return act(() => H.addArea(state, $('#newareaname').value, $('#newareaicon').value), 'Bereich hinzugefügt');
       case 'addtask': return act(() => H.addTask(state, $('#newarea').value, $('#newtask').value, $('#newfreq').value, $('#newpts').value, $('#newicon').value), 'Aufgabe hinzugefügt');
     }
   });
+  document.addEventListener('toggle', e => { const n = e.target.dataset && e.target.dataset.node; if (n) { e.target.open ? treeOpen.add(n) : treeOpen.delete(n); } }, true);
+
   document.addEventListener('change', e => {
     const id = e.target.dataset && e.target.dataset.rename;
     if (id) act(() => H.renamePerson(state, id, e.target.value));
@@ -622,6 +644,13 @@
     const pt = e.target.dataset && e.target.dataset.pts;
     if (pt) act(() => H.setPts(state, pt, e.target.value), 'Punkte angepasst');
     if (e.target.id === 'apptitle') act(() => H.setTitle(state, e.target.value), 'Name geändert');
+    const ds = e.target.dataset || {};
+    if (ds.aname) act(() => H.updateArea(state, ds.aname, { name: e.target.value }), 'Bereich umbenannt');
+    if (ds.aicon) act(() => H.updateArea(state, ds.aicon, { icon: e.target.value }));
+    if (ds.tname) act(() => H.updateTask(state, ds.tname, { name: e.target.value }), 'Aufgabe umbenannt');
+    if (ds.ticon) act(() => H.updateTask(state, ds.ticon, { icon: e.target.value }));
+    if (ds.tfreq) act(() => H.updateTask(state, ds.tfreq, { freq: e.target.value }), 'Rhythmus geändert');
+    if (ds.tarea) { treeOpen.add(e.target.value); act(() => H.updateTask(state, ds.tarea, { area: e.target.value }), 'Verschoben'); }
     if (e.target.id === 'pfile' && e.target.files[0])
       shrink(e.target.files[0]).then(img => act(() => H.setAvatar(state, me, { img }), 'Schickes Foto!')).catch(err => toast(err.message));
   });

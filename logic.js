@@ -262,6 +262,50 @@
     return s;
   }
 
+  // ---------- Bereiche & Aufgaben bearbeiten (Baum in den App-Einstellungen) ----------
+  const COLORS = ['coral', 'tangerine', 'sky', 'pink', 'lilac', 'aqua', 'sun', 'lime'];
+  const okIcon = i => { i = String(i || '').trim(); if (i && ([...i].length > 4 || /[<>&"']/.test(i))) throw new Error('Bitte genau ein Emoji als Symbol'); return i; };
+
+  function addArea(state, name, icon) {
+    name = String(name || '').trim();
+    if (!name) throw new Error('Name fehlt');
+    const s = clone(state);
+    let id = slug(name), i = 2;
+    while (s.areas.some(a => a.id === id)) id = slug(name) + '-' + i++;
+    const area = { id, name: name.slice(0, 40), color: COLORS[s.areas.length % COLORS.length] };
+    const ic = okIcon(icon); if (ic) area.icon = ic;
+    s.areas.push(area);
+    return s;
+  }
+
+  function updateArea(state, areaId, { name, icon } = {}) {
+    const s = clone(state);
+    const a = s.areas.find(x => x.id === areaId);
+    if (!a) throw new Error('Unbekannter Bereich');
+    if (name !== undefined) { const n = String(name).trim(); if (!n) throw new Error('Name fehlt'); a.name = n.slice(0, 40); }
+    if (icon !== undefined) { const ic = okIcon(icon); if (ic) a.icon = ic; else delete a.icon; }
+    return s;
+  }
+
+  // Nur leere Bereiche löschen, damit keine Aufgaben aus Versehen verschwinden
+  function removeArea(state, areaId) {
+    if (state.tasks.some(t => t.area === areaId)) throw new Error('Bereich ist nicht leer');
+    const s = clone(state);
+    s.areas = s.areas.filter(a => a.id !== areaId);
+    return s;
+  }
+
+  function updateTask(state, taskId, { name, icon, freq, area } = {}) {
+    const s = clone(state);
+    const t = s.tasks.find(x => x.id === taskId);
+    if (!t) throw new Error('Unbekannte Aufgabe');
+    if (name !== undefined) { const n = String(name).trim(); if (!n) throw new Error('Name fehlt'); t.name = n.slice(0, 80); }
+    if (icon !== undefined) { const ic = okIcon(icon); if (ic) t.icon = ic; else delete t.icon; }
+    if (freq !== undefined) { if (!FREQ[freq]) throw new Error('Unbekannter Rhythmus'); t.freq = freq; }
+    if (area !== undefined) { if (!s.areas.some(a => a.id === area)) throw new Error('Unbekannter Bereich'); t.area = area; }
+    return s;
+  }
+
   function removeTask(state, taskId) {
     const s = clone(state);
     s.tasks = s.tasks.filter(t => t.id !== taskId);
@@ -585,7 +629,7 @@
   const api = {
     FREQ, AREAS, defaultState, ymd, parseYmd, addDays, weekStart, daysBetween, isoWeek,
     doneIn, taskStatus, markDate, tapTask, finishArea, history, addDone, removeDone, cycleClaim, areaOwner, claimArea,
-    addTask, removeTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, totalScores, setTitle, appTitle, DEFAULT_TITLE, setReview, reviewStatus, nextReview, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate, configOf, toStampDocs, fromStampDocs, dbChanges
+    addTask, removeTask, addArea, updateArea, removeArea, updateTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, totalScores, setTitle, appTitle, DEFAULT_TITLE, setReview, reviewStatus, nextReview, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate, configOf, toStampDocs, fromStampDocs, dbChanges
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HH = api;

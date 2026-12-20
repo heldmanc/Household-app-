@@ -336,3 +336,31 @@ h1,.fold h2,.score .num,.sheet h2,.gate h1{font-family:"Lobster","Fredoka",Nunit
 .tblock h1{line-height:1.05;overflow-wrap:anywhere}
 .tblock .openline{font-size:12.5px;font-weight:700;padding:0;min-height:0;margin-top:2px}
 .hrow{margin-top:10px}
+
+/* v2.2: Expand-Icon mittig, Baum in den App-Einstellungen */
+.chip.icon{display:inline-grid;place-items:center;padding:0;width:44px}
+.chip.icon svg{display:block}
+.tree{display:grid;gap:6px;margin:6px 0 10px}
+.node{border:2px solid var(--line);border-radius:14px;background:var(--bg)}
+.node summary{display:flex;align-items:center;gap:8px;padding:8px 12px;min-height:44px;cursor:pointer;list-style:none}
+.node summary::-webkit-details-marker{display:none}
+.node .tw{transition:transform .15s;width:12px}
+.node[open] .tw{transform:rotate(90deg)}
+.node summary b{flex:1}
+.nbody{padding:0 10px 10px 30px;border-left:2px dashed var(--line);margin-left:18px}
+.leaf{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto auto 44px;gap:6px;align-items:center;padding:4px 0}
+.leaf input,.leaf select,.arearow input{min-height:40px;border:2px solid var(--line);border-radius:10px;padding:0 8px;background:var(--card);font-size:16px;min-width:0}
+.leaf .icon-in,.arearow .icon-in{width:52px;text-align:center}
+@media(max-width:600px){.leaf{grid-template-columns:52px minmax(0,1fr) 44px}.leaf select{grid-column:span 1}.leaf .mini{display:none}.leaf select[data-tfreq]{grid-column:1/3}.leaf select[data-tarea]{grid-column:1/3}}
+.leaf{border-bottom:1px dashed var(--line);padding:6px 0}
+.leaf:last-child{border-bottom:0}
+@media(max-width:600px){
+  .nbody{padding:0 6px 8px 10px;margin-left:10px}
+  .leaf{grid-template-columns:48px minmax(0,1fr) minmax(0,1fr) 44px;gap:5px}
+  .leaf .icon-in{width:48px;grid-column:1;grid-row:1}
+  .leaf .lname{grid-column:2/4;grid-row:1}
+  .leaf [data-rmtask]{grid-column:4;grid-row:1}
+  .leaf select[data-tfreq]{grid-column:1/3;grid-row:2}
+  .leaf select[data-tarea]{grid-column:3/5;grid-row:2}
+  .leaf select{font-size:14px}
+}
