@@ -84,20 +84,6 @@ test('Einstellungen: Personen hinzufügen/umbenennen, Aufgaben anlegen/löschen'
   assert.deepEqual(errors, []);
 });
 
-test('Woche wechseln: Abhaken in einer vergangenen Woche landet in dieser Woche', async () => {
-  const { page } = await open(browser, fresh());
-  await page.getByRole('button', { name: /Person A/ }).click();
-  const before = await page.locator('.week .lbl').textContent();
-  await page.locator('#prev').click();
-  assert.notEqual(await page.locator('.week .lbl').textContent(), before);
-  await stamp(page, 'shower');
-  const s = stateOf(await lastPublished(page));
-  const ws = H.addDays(H.weekStart(new Date()), -7);
-  assert.equal(s.done[0].d, H.ymd(H.addDays(ws, 6)));
-  await page.locator('#now').click();
-  assert.equal(await page.locator('.week .lbl').textContent(), before);
-});
-
 test('Sicherheit: eingeschleustes HTML in Namen wird nur als Text gezeigt', async () => {
   let s = H.renamePerson(H.defaultState(), 'p1', '<img src=x onerror=alert(1)>');
   s = H.addTask(s, 'bad', '<b>fett</b>', 'w');
@@ -140,7 +126,7 @@ test('Aufwand: Punkte ändern wirkt sofort auf Punktestand, Symbole sichtbar', a
   const { page, errors } = await open(browser, fresh());
   await page.getByRole('button', { name: /Person A/ }).click();
   assert.match(await page.locator('[data-task="litter"] .tname').textContent(), /💩/);
-  assert.match(await page.locator('[data-area="katzen"] h2').textContent(), /🐱/);
+  assert.match(await page.locator('[data-area="katzen"] .fold').textContent(), /🐱/);
   await stamp(page, 'shower');
   assert.equal(await page.locator('.score .num').first().textContent(), '3');
   await page.locator('#cfg').click();
@@ -155,8 +141,6 @@ test('Aufwand: Punkte ändern wirkt sofort auf Punktestand, Symbole sichtbar', a
   assert.equal(await page.locator('.score .num').first().textContent(), '5');
   assert.match(await page.locator('[data-task="spiegel"] .tname').textContent(), /🪞/);
   assert.match(await page.locator('[data-task="spiegel"] .meta').textContent(), /4 Pkt/);
-  await page.locator('[data-take="bad"]').click();
-  assert.match(await page.locator('.fair').nth(1).textContent(), /Person A<\/b>|Person A ≈ [1-9]/);
   const s = stateOf(await lastPublished(page));
   assert.equal(s.tasks.find(t => t.id === 'shower').pts, 5);
   assert.deepEqual(errors, []);
@@ -214,5 +198,58 @@ test('Stempel-Reihe: nur der letzte mit Name und Zeit, frühere als Badges in Re
   assert.match(labels[0], /Person A.*08:00/); assert.match(labels[1], /Person B.*12:00/);
   await row.locator('.stamp.mini').first().click();
   assert.equal(await page.locator('.hist li').count(), 3, 'Badge öffnet Detailansicht');
+  assert.deepEqual(errors, []);
+});
+
+test('Kompakter Kopf: Profilbild oben rechts, Punkte insgesamt als Chips, Erklärung als Modal', async () => {
+  let s = H.addDone(H.defaultState(), 'shower', 'p1', '2025-03-03');      // alter Stempel zählt insgesamt
+  const { page, errors } = await open(browser, writePage(H.buildDoc(s)));
+  await page.getByRole('button', { name: /Person A/ }).click();
+  assert.equal(await page.locator('.week, #prev, .fair, .track').count(), 0, 'Datum, Balken und Text weg');
+  await stamp(page, 'litter');
+  assert.equal(await page.locator('.score .num').first().textContent(), '5', 'insgesamt 3 + 2');
+  assert.match(await page.locator('.score .wk').first().getAttribute('aria-label'), /\+2 diese Woche/);
+  assert.equal(await page.locator('.score.lead').count(), 1, 'Krone für die Führung');
+  await page.locator('#profile').click();
+  assert.equal(await page.locator('#ph').count(), 1, 'Profilbild öffnet Profil');
+  await page.keyboard.press('Escape');
+  await page.locator('#explain').click();
+  assert.match(await page.locator('#eh').textContent(), /So funktioniert/);
+  assert.match(await page.locator('.sheet').textContent(), /Punkte[\s\S]*Übernehmen[\s\S]*Haushalts-Check/);
+  await page.locator('#eclose').click();
+  assert.equal(await page.locator('#overlay').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('Bereiche auf- und zuklappen, einzeln und alle, bleibt gemerkt', async () => {
+  const { page, errors } = await open(browser, fresh(), { withPlatform: false });
+  await page.getByRole('button', { name: /Person A/ }).click();
+  await page.locator('[data-fold="alltag"]').click();
+  assert.equal(await page.locator('[data-area="alltag"] .task').count(), 0, 'Alltag zu');
+  assert.ok(await page.locator('[data-area="kueche"] .task').count() > 0, 'Küche offen');
+  assert.equal(await page.locator('[data-fold="alltag"]').getAttribute('aria-expanded'), 'false');
+  await page.reload(); await page.waitForSelector('.band');
+  assert.equal(await page.locator('[data-area="alltag"] .task').count(), 0, 'nach Neuladen weiter zu');
+  await page.locator('#foldall').click();
+  assert.equal(await page.locator('.area .task').count(), 0, 'alle zu');
+  await page.locator('#foldall').click();
+  assert.ok(await page.locator('[data-area="alltag"] .task').count() > 0, 'alle auf');
+  assert.deepEqual(errors, []);
+});
+
+test('Haushalts-Check: Termin wählen, Erinnerung, „Besprochen“ plant den nächsten', async () => {
+  const t = new Date(), y = H.ymd(H.addDays(t, -1));
+  const { page, errors } = await open(browser, writePage(H.buildDoc(H.setReview(H.defaultState(), y))));
+  await page.getByRole('button', { name: /Person A/ }).click();
+  assert.match(await page.locator('.checkin').textContent(), /Fällig: Haushalts-Check/);
+  await page.locator('#reviewdone').click();
+  assert.equal(await page.locator('.checkin').count(), 0);
+  assert.match(await page.locator('#review').textContent(), /Check-in/);
+  await page.locator('#review').click();
+  assert.equal(await page.locator('#rdate').inputValue(), H.ymd(H.addDays(t, 28)));
+  await page.locator('[data-rin="7"]').click();
+  assert.match(await page.locator('.sheet a[href^="https://calendar.google.com/"]').getAttribute('href'), /Haushalts-Check/);
+  await page.locator('#rclose').click();
+  assert.equal(await page.locator('.checkin').count(), 0, 'in 7 Tagen noch keine Erinnerung');
   assert.deepEqual(errors, []);
 });

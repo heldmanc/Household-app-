@@ -153,3 +153,70 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .stamp.mini{padding:2px;min-height:32px;min-width:32px;justify-content:center;transform:none;margin-right:-6px;background:var(--card)}
 .stamp.mini+.stamp.last{margin-left:10px}
 .stamp.mini:hover{text-decoration:none;transform:translateY(-2px)}
+
+/* ---------- v1.7: kompakter Kopf, Punkte-Chips, Check-in, Bereiche klappbar, Pfotenspur ---------- */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.band{padding:16px 0 40px}
+.band .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.band h1{font-size:clamp(30px,6vw,46px)}
+.me.hello{padding:3px;border-radius:50%;background:#ffffff26;min-height:0;margin:0}
+.me.hello .ava{display:block}
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin-top:8px}
+.hero{width:clamp(110px,20vw,190px)}
+.scores{display:flex;flex-wrap:wrap;gap:10px;margin:0;max-width:none}
+.score{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;position:relative;
+  background:#ffffff14;border:2px solid var(--pc);border-radius:20px;padding:8px 14px 8px 8px;min-width:0}
+.score .ava{grid-row:1/3}
+.score .sc{display:flex;align-items:baseline;gap:8px}
+.score .num{font:800 34px/1 "Baloo 2",Nunito,sans-serif;color:#fff;text-align:start}
+.score .nm{font-weight:800;color:#dcdae2;font-size:14px}
+.score .wk{font-size:12.5px;font-weight:800;color:var(--sun)}
+.score .crown{position:absolute;top:-14px;left:10px;font-size:20px;display:none;transform:rotate(-14deg)}
+.score.lead .crown{display:block}
+.score.lead{animation:bob 2.6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-3px)}}
+.hfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.openline{border:0;background:transparent;color:var(--sun);font:800 16px Nunito,sans-serif;padding:8px 0;min-height:40px;text-align:start;margin:0}
+.openline .how{color:#fff;font-size:13.5px;text-decoration:underline;text-underline-offset:3px;margin-left:6px;white-space:nowrap}
+.hchip{border:2px solid #ffffff38;background:transparent;color:#fff;border-radius:99px;min-height:40px;padding:0 14px;font-weight:800;font-size:14px}
+.hchip.hot{border-color:var(--sun);color:var(--sun)}
+.checkin{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px;padding:10px 14px;border-radius:18px;border:2px solid var(--hot);background:color-mix(in srgb,var(--hot) 14%,var(--card))}
+.checkin span{flex:1;min-width:200px}
+.chip.ghosty{border-style:dashed}
+.row input[type=date]{max-width:220px}
+
+/* Bereichskopf: aufgeräumt, klappbar */
+.ahead{display:block;padding:0;position:relative}
+.fold{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:#17151c;padding:12px 14px 4px;text-align:start;min-height:48px}
+.fold .ico{font-size:22px;margin:0}
+.fold h2{flex:1;font-size:22px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold .cnt{font-weight:800;font-size:14px;background:#ffffff8c;border-radius:99px;padding:2px 10px;flex:none}
+.fold .chev{font-size:18px;width:20px;text-align:center;flex:none}
+.arow{display:flex;align-items:center;gap:8px;padding:2px 14px 12px;flex-wrap:wrap}
+.arow .load{flex:1;font-size:12.5px;font-weight:800;opacity:.75;white-space:nowrap}
+.arow .acts{display:flex;gap:6px;flex-wrap:wrap}
+.abar{height:6px;background:#00000018}
+.abar i{display:block;height:100%;background:#17151c;opacity:.55;transition:width .4s}
+.area.shut .ahead{border-bottom:0}
+.ttl,.ahead .ttl{display:none}
+
+/* Pfotenspur: als wäre eine Katze über den Bildschirm gelaufen */
+body{position:relative}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.07;background:var(--ink);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='760' viewBox='0 0 520 760'%3E%3Cdefs%3E%3Cg id='p'%3E%3Cellipse cx='0' cy='6' rx='9' ry='8'/%3E%3Cellipse cx='-10' cy='-6' rx='3.6' ry='4.6'/%3E%3Cellipse cx='-3.5' cy='-12' rx='3.6' ry='4.6'/%3E%3Cellipse cx='3.5' cy='-12' rx='3.6' ry='4.6'/%3E%3Cellipse cx='10' cy='-6' rx='3.6' ry='4.6'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23p' transform='translate(60 40) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(96 92) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(110 160) rotate(160)'/%3E%3Cuse href='%23p' transform='translate(150 206) rotate(155)'/%3E%3Cuse href='%23p' transform='translate(170 280) rotate(165)'/%3E%3Cuse href='%23p' transform='translate(214 320) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(250 392) rotate(140)'/%3E%3Cuse href='%23p' transform='translate(300 420) rotate(130)'/%3E%3Cuse href='%23p' transform='translate(336 486) rotate(140)'/%3E%3Cuse href='%23p' transform='translate(384 512) rotate(135)'/%3E%3Cuse href='%23p' transform='translate(410 584) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(456 620) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(470 694) rotate(160)'/%3E%3C/svg%3E") 0 0/520px 760px repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='760' viewBox='0 0 520 760'%3E%3Cdefs%3E%3Cg id='p'%3E%3Cellipse cx='0' cy='6' rx='9' ry='8'/%3E%3Cellipse cx='-10' cy='-6' rx='3.6' ry='4.6'/%3E%3Cellipse cx='-3.5' cy='-12' rx='3.6' ry='4.6'/%3E%3Cellipse cx='3.5' cy='-12' rx='3.6' ry='4.6'/%3E%3Cellipse cx='10' cy='-6' rx='3.6' ry='4.6'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23p' transform='translate(60 40) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(96 92) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(110 160) rotate(160)'/%3E%3Cuse href='%23p' transform='translate(150 206) rotate(155)'/%3E%3Cuse href='%23p' transform='translate(170 280) rotate(165)'/%3E%3Cuse href='%23p' transform='translate(214 320) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(250 392) rotate(140)'/%3E%3Cuse href='%23p' transform='translate(300 420) rotate(130)'/%3E%3Cuse href='%23p' transform='translate(336 486) rotate(140)'/%3E%3Cuse href='%23p' transform='translate(384 512) rotate(135)'/%3E%3Cuse href='%23p' transform='translate(410 584) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(456 620) rotate(150)'/%3E%3Cuse href='%23p' transform='translate(470 694) rotate(160)'/%3E%3C/svg%3E") 0 0/520px 760px repeat}
+#app{position:relative;z-index:1}
+.band{position:relative}
+@media(max-width:600px){.hrow{grid-template-columns:minmax(0,1fr) 104px}.score .num{font-size:28px}.score{padding:6px 10px 6px 6px}}
+
+/* Punkte-Chips kompakt nebeneinander */
+.score{grid-template-columns:auto;grid-template-rows:auto;display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px}
+.score .sc{display:grid;gap:0}
+.score .num{font-size:30px}
+.score .nm{font-size:12.5px;line-height:1.1;max-width:7em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score .wk{position:absolute;top:-10px;right:-8px;background:var(--sun);color:#17151c;border-radius:99px;padding:1px 8px;font-size:12px}
+.scores{gap:12px}
+.save{order:9;flex-basis:100%;font-size:12.5px}
+body::before{opacity:.09}
+@media(max-width:600px){.hrow{grid-template-columns:minmax(0,1fr) 92px}.score .num{font-size:26px}.score .ava{width:32px;height:32px}}
+.chip.icon{width:44px;padding:0;font-size:18px}

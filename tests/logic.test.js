@@ -398,3 +398,25 @@ test('Bereich abhaken: täglich nur wenn heute offen, nach Bedarf nie, fremde Zu
   assert.ok(r.added.includes('lunch')); assert.ok(!r.added.includes('dinner')); assert.ok(!r.added.includes('dw-out'));
   assert.equal(r.state.claims.lunch, 'p2', 'Zuständigkeit anderer bleibt');
 });
+
+test('Punkte insgesamt: alle Stempel seit Beginn', () => {
+  let s = H.addDone(H.defaultState(), 'shower', 'p1', '2025-01-07');
+  s = H.addDone(s, 'shower', 'p1', '2026-12-15');
+  s = H.addDone(s, 'litter', 'p2', '2026-06-01');
+  assert.deepEqual(H.totalScores(s), { p1: 6, p2: 2 });
+});
+
+test('Haushalts-Check: Termin setzen, Status, nächster Termin', () => {
+  const today = new Date(2026, 11, 20);
+  let s = H.setReview(H.defaultState(), '2026-12-22');
+  assert.equal(H.configOf(s).review, '2026-12-22', 'wird mit gespeichert');
+  assert.equal(H.reviewStatus(s.review, today), 'soon');
+  assert.equal(H.reviewStatus('2026-12-20', today), 'today');
+  assert.equal(H.reviewStatus('2026-12-19', today), 'overdue');
+  assert.equal(H.reviewStatus('2027-01-20', today), 'later');
+  assert.equal(H.reviewStatus(undefined, today), 'none');
+  assert.equal(H.nextReview(today), '2027-01-17');
+  assert.throws(() => H.setReview(s, '20.12.2026'));
+  assert.equal(H.setReview(s, null).review, undefined);
+  assert.equal(H.readState(JSON.stringify(s)).review, '2026-12-22', 'übersteht Laden');
+});

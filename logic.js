@@ -366,6 +366,31 @@
     return r;
   }
 
+  // Punkte seit Beginn (alle Stempel)
+  function totalScores(state) {
+    const r = {};
+    state.people.forEach(p => { r[p.id] = 0; });
+    state.done.forEach(x => { if (x.by in r) r[x.by] += taskPts(state.tasks.find(t => t.id === x.t)); });
+    return r;
+  }
+
+  // ---------- Haushalts-Check (gemeinsame Besprechung) ----------
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  function setReview(state, date) {
+    if (date !== null && (!DATE_RE.test(String(date)) || isNaN(parseYmd(date)))) throw new Error('Datum ungültig');
+    const s = clone(state);
+    if (date === null) delete s.review; else s.review = date;
+    return s;
+  }
+  // 'none' | 'later' | 'soon' (≤ 3 Tage) | 'today' | 'overdue'
+  function reviewStatus(review, today) {
+    if (!review) return 'none';
+    const d = daysBetween(today, parseYmd(review));
+    return d < 0 ? 'overdue' : d === 0 ? 'today' : d <= 3 ? 'soon' : 'later';
+  }
+  // Nach dem Gespräch: nächster Termin standardmäßig in 4 Wochen
+  const nextReview = today => ymd(addDays(today, 28));
+
   // Anzahl erledigter Aufgaben (ohne Gewichtung)
   function counts(state, ws) {
     const a = ymd(ws), b = ymd(addDays(ws, 6));
@@ -504,7 +529,9 @@
   // stamps/<Wochenstart>_<Person>: alle Stempel einer Person in einer Woche.
   // So schreibt jede Person nur ihre eigenen Wochen-Dokumente; nichts überschreibt sich gegenseitig.
   function configOf(state) {
-    return { v: state.v, people: state.people, areas: state.areas, tasks: state.tasks, claims: state.claims };
+    const c = { v: state.v, people: state.people, areas: state.areas, tasks: state.tasks, claims: state.claims };
+    if (state.review) c.review = state.review;
+    return c;
   }
   const stampKey = e => ymd(weekStart(parseYmd(e.d))) + '_' + e.by;
   function toStampDocs(done) {
@@ -539,7 +566,7 @@
   const api = {
     FREQ, AREAS, defaultState, ymd, parseYmd, addDays, weekStart, daysBetween, isoWeek,
     doneIn, taskStatus, markDate, tapTask, finishArea, history, addDone, removeDone, cycleClaim, areaOwner, claimArea,
-    addTask, removeTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate, configOf, toStampDocs, fromStampDocs, dbChanges
+    addTask, removeTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, totalScores, setReview, reviewStatus, nextReview, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate, configOf, toStampDocs, fromStampDocs, dbChanges
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HH = api;

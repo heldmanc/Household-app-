@@ -11,13 +11,13 @@
 
   const stateEl = $('#state');
   let state = H.readState(stateEl ? stateEl.textContent : '');
-  let ui = { off: 0, filter: 'all', settings: false, profile: false, cfg: false, detail: null };
+  let ui = { off: 0, filter: 'all', settings: false, profile: false, cfg: false, detail: null, explain: false, review: false };
   let me = null, uid = null, mode = 'local'; // mode: 'account' | 'local'
   let artifact = null, saveTimer = null, saveState = 'idle';
   const hot = window.claude && window.claude.hot;
 
   // ---------- Diagnose (Standard aller Apps) ----------
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const REPO = 'heldmanc/Household-app-';
   const ERR_KEY = 'hh-errs', SEEN_KEY = 'hh-errs-seen';
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -339,62 +339,113 @@
       <button class="who" data-stamp="${esc(t.id)}" aria-label="Ich habe ${esc(t.name)} gemacht" title="Ich hab's gemacht">wer?</button></div>`;
   }
 
+  // Bereiche auf- und zuklappen (pro Gerät gemerkt)
+  let collapsed = new Set(ls.get('hh-collapsed', []));
+  const toggleArea = id => { collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id); ls.set('hh-collapsed', [...collapsed]); render(); };
+
+  const fmtLong = ymdStr => { const d = H.parseYmd(ymdStr); return `${DAYS[(d.getDay() + 6) % 7]}, ${d.getDate()}. ${MON[d.getMonth()]}`; };
+
   function main() {
-    const w = ws(), end = H.addDays(w, 6);
-    const sc = H.scores(state, w);
-    const m4 = H.scoresRange(state, H.addDays(w, -21), end);
-    const cl = H.claimedLoad(state);
-    const max = Math.max(1, ...Object.values(sc));
+    const w = ws();
+    const tot = H.totalScores(state);
+    const wk = H.scores(state, w);
+    const best = Math.max(...Object.values(tot));
     const open = H.openCount(state, w);
     const meP = state.people.find(p => p.id === me);
+    const rs = H.reviewStatus(state.review, today());
     const areas = state.areas.map(a => {
       const tasks = state.tasks.filter(t => t.area === a.id && H.visible(state, t, w, ui.filter, me));
       if (!tasks.length) return '';
       const all = state.tasks.filter(t => t.area === a.id);
       const doneN = all.filter(t => H.taskStatus(state, t, w).complete).length;
       const owner = H.areaOwner(state, a.id);
-      return `<section class="area" style="--c:var(${AREA_VAR[a.color] || '--lilac'})" data-area="${esc(a.id)}">
-        <div class="ahead"><div class="ttl"><h2><span class="ico" aria-hidden="true">${esc(H.areaIcon(a))}</span>${esc(a.name)}</h2><div class="load">≈ ${Math.round(H.areaLoad(state, a.id))} Punkte pro Woche</div></div><span class="cnt">${doneN}/${all.length}</span>
-          ${owner === me
-            ? `<button class="take on" data-finish="${esc(a.id)}" aria-label="${esc(a.name)} fertig abhaken">✓ Fertig</button><button class="take" data-take="${esc(a.id)}" aria-label="${esc(a.name)} wieder abgeben">Abgeben</button>`
-            : owner !== undefined
-              ? `<span class="taken" title="Hat sich ${esc(H.personName(state, owner))} vorgenommen">${avatar(owner, 22)}${esc(H.personName(state, owner))} ist dran</span>`
-              : `<button class="take" data-take="${esc(a.id)}" aria-label="${esc(a.name)} übernehmen">Übernehmen</button>`}</div>
-        ${tasks.map(t => taskRow(t, a, w)).join('')}</section>`;
+      const shut = collapsed.has(a.id);
+      const actions = owner === me
+        ? `<button class="take on" data-finish="${esc(a.id)}" aria-label="${esc(a.name)} fertig abhaken">✓ Fertig</button><button class="take" data-take="${esc(a.id)}" aria-label="${esc(a.name)} wieder abgeben">Abgeben</button>`
+        : owner !== undefined
+          ? `<span class="taken" title="Hat sich ${esc(H.personName(state, owner))} vorgenommen">${avatar(owner, 22)}${esc(H.personName(state, owner))} ist dran</span>`
+          : `<button class="take" data-take="${esc(a.id)}" aria-label="${esc(a.name)} übernehmen">Übernehmen</button>`;
+      return `<section class="area ${shut ? 'shut' : ''}" style="--c:var(${AREA_VAR[a.color] || '--lilac'})" data-area="${esc(a.id)}">
+        <div class="ahead">
+          <button class="fold" data-fold="${esc(a.id)}" aria-expanded="${!shut}" aria-label="${esc(a.name)} ${shut ? 'aufklappen' : 'zuklappen'}">
+            <span class="ico" aria-hidden="true">${esc(H.areaIcon(a))}</span><h2>${esc(a.name)}</h2>
+            <span class="cnt">${doneN}/${all.length}</span><span class="chev" aria-hidden="true">${shut ? '▸' : '▾'}</span></button>
+          <div class="arow"><span class="load">≈ ${Math.round(H.areaLoad(state, a.id))} Pkt/Woche</span><span class="acts">${actions}</span></div>
+          <div class="abar" aria-hidden="true"><i style="width:${Math.round(doneN / all.length * 100)}%"></i></div>
+        </div>
+        ${shut ? '' : tasks.map(t => taskRow(t, a, w)).join('')}</section>`;
     }).join('');
-    const empty = ui.filter === 'mine' ? 'Du hast noch nichts übernommen. Tippe bei einer Aufgabe auf „wer?“ oder bei einem Bereich auf „Übernehmen“.'
+    const empty = ui.filter === 'mine' ? 'Du hast noch nichts übernommen. Tippe bei einer Aufgabe auf „+ zuständig“ oder bei einem Bereich auf „Übernehmen“.'
       : 'Alles erledigt. Die Katzen sind stolz auf euch.';
+    const reviewChip = state.review
+      ? `<button class="hchip ${rs === 'later' ? '' : 'hot'}" id="review" aria-label="Haushalts-Check am ${fmtLong(state.review)}">🗓️ Check-in ${rs === 'today' ? 'heute' : rs === 'overdue' ? 'fällig' : fmtLong(state.review)}</button>`
+      : `<button class="hchip" id="review">🗓️ Check-in planen</button>`;
     $('#app').innerHTML = `
     <header class="band"><div class="wrap">
-      <div class="top"><div>
+      <div class="top">
         <h1>Unser Haushalt<svg class="bow" viewBox="0 0 40 22" aria-hidden="true"><path d="M20 11 L2 1 Q0 11 2 21Z M20 11 L38 1 Q40 11 38 21Z" fill="#e9b949"/><circle cx="20" cy="11" r="4.5" fill="#fff"/></svg></h1>
-        <p class="hello"><button class="me" id="profile" aria-label="Mein Profil bearbeiten">${avatar(me, 40)}<span>Hallo <b>${esc(meP ? meP.name : '')}</b></span><span class="edit">Profil</span></button></p>
-        <div class="week">
-          <span class="nav"><button class="pill round" id="prev" aria-label="Vorige Woche">‹</button>
-          <span class="lbl">KW ${H.isoWeek(w)} · ${w.getDate()}.–${fmt(end)}</span>
-          <button class="pill round" id="next" aria-label="Nächste Woche">›</button></span>
-          ${ui.off ? '<button class="pill" id="now">Diese Woche</button>' : ''}
-        </div></div>${HERO}</div>
-      <div class="scores" aria-label="Punkte diese Woche">${state.people.map(p => `<div class="score">${avatar(p.id, 32)}<span class="nm">${esc(p.name)}</span>
-        <span class="track"><span class="bar" style="display:block;width:${sc[p.id] / max * 100}%;background:${color(p.id)}"></span></span><span class="num">${sc[p.id]}</span></div>`).join('')}</div>
-      <div class="fair">Punkte diese Woche, gewichtet nach Aufwand. Letzte 4 Wochen: ${state.people.map(p => `<b>${esc(p.name)}</b> ${m4[p.id]}`).join(' · ')}</div>
-      <div class="fair">Übernommen pro Woche: ${state.people.map(p => `<b>${esc(p.name)}</b> ≈ ${Math.round(cl[p.id])}`).join(' · ')} · noch frei ≈ ${Math.round(cl.frei)} Punkte</div>
-      <div class="openline">${open ? `Noch ${open} ${open === 1 ? 'Aufgabe' : 'Aufgaben'} offen diese Woche` : 'Alles geschafft diese Woche!'}</div>
+        <button class="me hello" id="profile" title="Mein Profil">${avatar(me, 46)}<span class="sr">Hallo <b>${esc(meP ? meP.name : '')}</b>, Profil bearbeiten</span></button>
+      </div>
+      <div class="hrow">
+        <div class="scores" aria-label="Punkte insgesamt">${state.people.map(p => `<div class="score ${tot[p.id] && tot[p.id] === best && state.people.length > 1 ? 'lead' : ''}" style="--pc:${color(p.id)}">
+          <span class="crown" aria-hidden="true">👑</span>${avatar(p.id, 38)}
+          <span class="sc"><span class="num">${tot[p.id]}</span><span class="nm">${esc(p.name)}</span></span>
+          ${wk[p.id] ? `<span class="wk" title="+${wk[p.id]} diese Woche" aria-label="+${wk[p.id]} diese Woche">+${wk[p.id]}</span>` : ''}</div>`).join('')}</div>
+        ${HERO}
+      </div>
+      <div class="hfoot">
+        <button class="openline" id="explain">${open ? `Noch ${open} ${open === 1 ? 'Aufgabe' : 'Aufgaben'} offen diese Woche` : 'Alles geschafft diese Woche!'} <span class="how">So funktioniert's ›</span></button>
+        ${reviewChip}
+      </div>
     </div></header>
     <main class="wrap">
       ${newErrors() ? `<div class="errbar" role="alert"><span>Es gab einen Fehler. Fehlerbericht senden?</span><a class="btn" id="errya" href="${esc(reportUrl())}" target="_blank" rel="noopener">Ja</a><button class="btn ghost" id="errno">Nein</button></div>` : ''}
+      ${rs === 'today' || rs === 'overdue' || rs === 'soon' ? `<div class="checkin" role="status">${catHead('#e9b949', 44, 'a')}<span><b>${rs === 'soon' ? 'Bald' : rs === 'today' ? 'Heute' : 'Fällig'}: Haushalts-Check</b>${rs === 'soon' ? ' am ' + fmtLong(state.review) : ''}. Kurz zusammensetzen: Läuft's fair? Punkte oder Aufgaben anpassen?</span>
+        ${rs !== 'soon' ? '<button class="btn" id="reviewdone">Besprochen ✓</button>' : ''}<button class="btn ghost" id="review2">Ändern</button></div>` : ''}
       <div class="tools" role="toolbar">
         ${[['all', 'Alle'], ['mine', 'Meine'], ['open', 'Offen']].map(([k, l]) => `<button class="chip" data-filter="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}
+        <button class="chip ghosty" id="foldall">${collapsed.size >= state.areas.length ? '⇣ Auf' : '⇡ Zu'}</button>
         <span class="grow"></span><span class="save" id="save" role="status"></span>
-        <button class="chip" id="cfg">Punkte festlegen</button>
-        <button class="chip" id="settings">Einstellungen</button>
+        <button class="chip" id="cfg">⭐ Punkte</button>
+        <button class="chip icon" id="settings" aria-label="Einstellungen" title="Einstellungen">⚙️</button>
       </div>
-      <div class="areas">${areas || `<div class="empty">${catHead('#ffb02e', 80)}<p>${empty}</p></div>`}</div>
-      <footer>„wer?“ oder Kachel antippen = Stempel setzen, jedes Mal wird gezählt. Stempel antippen = entfernen. „+ zuständig“ = wer sich kümmert.</footer>
+      <div class="areas">${areas || `<div class="empty">${catHead('#e9b949', 80)}<p>${empty}</p></div>`}</div>
     </main>
-    ${ui.settings ? settings() : ''}${ui.profile ? profile() : ''}${ui.cfg ? configurator() : ''}${ui.detail ? detail() : ''}
+    ${ui.settings ? settings() : ''}${ui.profile ? profile() : ''}${ui.cfg ? configurator() : ''}${ui.detail ? detail() : ''}${ui.explain ? explainer() : ''}${ui.review ? reviewSheet() : ''}
     <div id="toast" class="toast" role="status"></div>`;
     setSave();
+  }
+
+  // So funktioniert's: alles, was man als Nutzer wissen muss
+  function explainer() {
+    const sec = (t, b) => `<h3>${t}</h3><p>${b}</p>`;
+    return `<div class="overlay" id="overlay"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="eh">
+      <div class="row"><h2 id="eh" style="flex:1">So funktioniert's</h2><button class="btn ghost" id="eclose">Schließen</button></div>
+      ${sec('🐾 Stempeln', 'Wenn du etwas erledigt hast, tippst du auf die Aufgabe oder auf „wer?“. Dein Stempel erscheint nach einer Sekunde, und du kannst sofort wieder stempeln. Jeder Stempel zählt, auch mehrmals am Tag. Der letzte Stempel zeigt Name und Uhrzeit, die früheren sind kleine Katzen-Badges. Antippen öffnet den Verlauf; dort kannst du einen Stempel löschen.')}
+      ${sec('⭐ Punkte', 'Jede Aufgabe hat 1 bis 5 Punkte: nach Dauer (5 Min = 1 bis 1 Std+ = 5), unbeliebte Aufgaben +1, beliebte −1. Pro Stempel bekommst du die Punkte der Aufgabe. Oben stehen eure Punkte insgesamt, darunter was diese Woche dazukam. Die Krone trägt, wer gerade vorne liegt. Unter „Punkte“ stellt ihr die Werte gemeinsam ein.')}
+      ${sec('📋 „Noch … offen“', 'Zählt die Aufgaben, die diese Woche noch fehlen: wöchentliche ohne Stempel, „2× pro Woche“ mit weniger als zwei, tägliche, solange nicht jeden Tag gestempelt wurde, und Aufgaben „alle 2/3 Wochen“ nur, wenn sie dran sind. „Nach Bedarf“ (z. B. Spülmaschine) ist nie offen. Die Woche beginnt am Montag.')}
+      ${sec('🙋 Übernehmen und Fertig', 'Mit „Übernehmen“ nimmst du dir einen ganzen Bereich vor, die anderen sehen „… ist dran“. Mit „✓ Fertig“ bekommt jede noch offene Aufgabe des Bereichs einen Stempel, und der Bereich ist wieder frei. „Abgeben“ gibt ihn ohne Stempel zurück. Bei einzelnen Aufgaben legst du mit „+ zuständig“ fest, wer sich kümmert; nach deinem eigenen Stempel ist sie wieder frei.')}
+      ${sec('🗓️ Haushalts-Check', 'Legt ein Datum fest, an dem ihr kurz besprecht, ob alles fair läuft. Ein paar Tage vorher erinnert die App euch oben. Nach „Besprochen ✓“ schlägt sie den nächsten Termin in 4 Wochen vor. Ihr könnt den Termin auch in euren Kalender übernehmen.')}
+      ${sec('🔄 Gemeinsam und live', 'Alles wird sofort gespeichert und erscheint ohne Neuladen bei allen, die die App offen haben. Jede Person meldet sich einmal an und wird danach über ihr Claude-Konto erkannt.')}
+      ${sec('🛠️ Wenn etwas hakt', 'Unter Einstellungen → Diagnose kannst du mit einem Tipp einen Fehlerbericht an Claude schicken.')}
+    </div></div>`;
+  }
+
+  // Haushalts-Check planen
+  function reviewSheet() {
+    const t = today(), v = state.review || H.nextReview(t);
+    const d = H.parseYmd(v), d2 = H.addDays(d, 1);
+    const g = x => H.ymd(x).replace(/-/g, '');
+    const cal = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('Haushalts-Check 🐾') + '&dates=' + g(d) + '/' + g(d2) +
+      '&details=' + encodeURIComponent('Kurz zusammensetzen: Läuft die Aufteilung fair? Punkte oder Aufgaben anpassen? Bereiche neu verteilen?');
+    return `<div class="overlay" id="overlay"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rh">
+      <div class="row"><h2 id="rh" style="flex:1">Haushalts-Check</h2><button class="btn ghost" id="rclose">Fertig</button></div>
+      <p>Wann wollt ihr das nächste Mal kurz besprechen, ob alles gut läuft? Ein paar Tage vorher erinnert euch die App.</p>
+      <div class="row"><input type="date" id="rdate" value="${esc(v)}" min="${H.ymd(t)}" aria-label="Datum"><button class="btn" id="rsave">Speichern</button></div>
+      <div class="row">${[[7, 'in 1 Woche'], [14, 'in 2 Wochen'], [28, 'in 4 Wochen']].map(([n, l]) => `<button class="chip" data-rin="${n}">${l}</button>`).join('')}</div>
+      ${state.review ? `<div class="row"><a class="btn ghost" href="${esc(cal)}" target="_blank" rel="noopener">In Google Kalender eintragen</a><button class="btn ghost" id="rdel">Termin löschen</button></div>` : ''}
+      <p class="mini">Ideen fürs Gespräch: Was hat genervt? Stimmen die Punkte? Wer übernimmt nächste Woche welchen Bereich?</p>
+    </div></div>`;
   }
 
   const ptsOpts = v => [1, 2, 3, 4, 5].map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>${n} Pkt</option>`).join('');
@@ -481,7 +532,7 @@
     if (e.target.closest && e.target.closest('#errya, #report')) { ls.set(SEEN_KEY, ls.get(ERR_KEY, []).length); setTimeout(render, 50); return; }
     const b = e.target.closest('button');
     if (!b) {
-      if (e.target.id === 'overlay') { ui.settings = ui.profile = ui.cfg = false; ui.detail = null; render(); return; }
+      if (e.target.id === 'overlay') { ui.settings = ui.profile = ui.cfg = ui.explain = ui.review = false; ui.detail = null; render(); return; }
       const tile = e.target.closest('.task[data-task]');
       if (tile) { const w = tile.querySelector('[data-stamp]'); if (w) w.click(); } // ganze Kachel = „wer?“
       return;
@@ -490,6 +541,8 @@
     if (d.login) return doLogin(d.login);
     if (d.do) { const w = b.closest('.task').querySelector('[data-stamp]'); if (w) w.click(); return; }
     if (d.detail) { ui.detail = d.detail; return render(); }
+    if (d.fold) return toggleArea(d.fold);
+    if (d.rin) return act(() => H.setReview(state, H.ymd(H.addDays(today(), Number(d.rin)))), 'Check-in gespeichert');
     if (d.undo) return act(() => H.removeDone(state, JSON.parse(d.undo)), 'Stempel entfernt');
     if (d.stamp) { // „wer?“ bei nach-Bedarf-Aufgaben: kurz meinen Namen zeigen, dann Stempel setzen, Knopf wieder leer
       if (b.disabled) return;
@@ -515,6 +568,14 @@
       case 'logout': return doLogout();
       case 'cfg': ui.cfg = true; return render();
       case 'dclose': ui.detail = null; return render();
+      case 'explain': ui.explain = true; return render();
+      case 'eclose': ui.explain = false; return render();
+      case 'review': case 'review2': ui.review = true; return render();
+      case 'rclose': ui.review = false; return render();
+      case 'rsave': return act(() => H.setReview(state, $('#rdate').value), 'Check-in gespeichert');
+      case 'rdel': return act(() => H.setReview(state, null), 'Termin gelöscht');
+      case 'reviewdone': return act(() => H.setReview(state, H.nextReview(today())), 'Super! Nächster Check-in in 4 Wochen');
+      case 'foldall': { const all = collapsed.size >= state.areas.length; collapsed = new Set(all ? [] : state.areas.map(a => a.id)); ls.set('hh-collapsed', [...collapsed]); return render(); }
       case 'errno': ls.set(SEEN_KEY, ls.get(ERR_KEY, []).length); return render();
       case 'copydiag': try { navigator.clipboard.writeText(diagText()).then(() => toast('Kopiert'), () => toast('Kopieren nicht möglich')); } catch (e) { toast('Kopieren nicht möglich'); } return;
       case 'cfgclose': ui.cfg = false; return render();
@@ -539,7 +600,7 @@
       shrink(e.target.files[0]).then(img => act(() => H.setAvatar(state, me, { img }), 'Schickes Foto!')).catch(err => toast(err.message));
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && (ui.settings || ui.profile || ui.cfg || ui.detail)) { ui.settings = ui.profile = ui.cfg = false; ui.detail = null; render(); }
+    if (e.key === 'Escape' && (ui.settings || ui.profile || ui.cfg || ui.detail || ui.explain || ui.review)) { ui.settings = ui.profile = ui.cfg = ui.explain = ui.review = false; ui.detail = null; render(); }
     if (e.key === 'Enter' && e.target.id === 'newtask') $('#addtask').click();
     if (e.key === 'Enter' && e.target.id === 'newperson') $('#addperson').click();
   });
@@ -551,7 +612,7 @@
 
   // ---------- Start ----------
   function start(saved) {
-    if (saved && typeof saved.off === 'number') ui = { ...ui, ...saved, settings: !!saved.settings, profile: !!saved.profile, cfg: !!saved.cfg, detail: saved.detail || null };
+    if (saved && typeof saved.off === 'number') ui = { ...ui, ...saved, settings: !!saved.settings, profile: !!saved.profile, cfg: !!saved.cfg, detail: saved.detail || null, explain: !!saved.explain, review: !!saved.review, off: 0 };
     if (hot) hot.snapshot(() => ui);
     try { const l = localStorage.getItem('hh-me'); if (l) me = l; } catch (e) {}
     render();
