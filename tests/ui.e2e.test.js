@@ -196,3 +196,23 @@ test('Diagnose: Fehler wird protokolliert, Hinweis erscheint einmal, Bericht-Lin
   assert.match(await page.locator('#diag').textContent(), /Unser Haushalt \d+\.\d+\.\d+[\s\S]*Testausfall/);
   assert.equal(await page.locator('#report').count(), 1);
 });
+
+test('Stempel-Reihe: nur der letzte mit Name und Zeit, frühere als Badges in Reihenfolge', async () => {
+  let s = H.defaultState();
+  const today = H.ymd(new Date());
+  s = H.addDone(s, 'dw-out', 'p1', today, '08:00');
+  s = H.addDone(s, 'dw-out', 'p2', today, '12:00');
+  s = H.addDone(s, 'dw-out', 'p1', today, '19:00');
+  const { page, errors } = await open(browser, writePage(H.buildDoc(s)));
+  await page.getByRole('button', { name: /Person A/ }).click();
+  const row = page.locator('[data-task="dw-out"]');
+  assert.equal(await row.locator('.stamp.mini').count(), 2);
+  assert.equal(await row.locator('.stamp.last').count(), 1);
+  assert.match(await row.locator('.stamp.last').textContent(), /Person A · \w\w 19:00/);
+  assert.equal((await row.locator('.stamp.mini').allTextContents()).join('').trim(), '', 'Badges ohne Text/Zeit');
+  const labels = await row.locator('.stamp.mini').evaluateAll(els => els.map(e => e.getAttribute('aria-label')));
+  assert.match(labels[0], /Person A.*08:00/); assert.match(labels[1], /Person B.*12:00/);
+  await row.locator('.stamp.mini').first().click();
+  assert.equal(await page.locator('.hist li').count(), 3, 'Badge öffnet Detailansicht');
+  assert.deepEqual(errors, []);
+});

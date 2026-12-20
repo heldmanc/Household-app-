@@ -149,3 +149,7 @@ footer{padding:0 0 40px;color:var(--soft);font-size:14px}
 a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .errbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding:10px 14px;border-radius:14px;border:2px solid #c0392b;background:color-mix(in srgb,#c0392b 10%,var(--card))}
 .errbar span{flex:1;font-weight:800}
+
+.stamp.mini{padding:2px;min-height:32px;min-width:32px;justify-content:center;transform:none;margin-right:-6px;background:var(--card)}
+.stamp.mini+.stamp.last{margin-left:10px}
+.stamp.mini:hover{text-decoration:none;transform:translateY(-2px)}

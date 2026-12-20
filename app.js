@@ -17,7 +17,7 @@
   const hot = window.claude && window.claude.hot;
 
   // ---------- Diagnose (Standard aller Apps) ----------
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const REPO = 'heldmanc/Household-app-';
   const ERR_KEY = 'hh-errs', SEEN_KEY = 'hh-errs-seen';
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -62,53 +62,65 @@
   const fmt = d => `${d.getDate()}. ${MON[d.getMonth()]}`;
 
   // ---------- Katzen ----------
-  // Zwei Tuxedo-Katzen im weichen, handgemalten Stil (Ghibli-artig, eher natürlich als Comic).
-  // Mochi ('a'): klassische weiße Blesse, weiße Brust und Pfoten. Nori ('b'): fast ganz schwarz, nur ein kleiner weißer Fleck am Kinn.
+  // Zwei Tuxedo-Katzen, stilisiert nach Fotos der echten Katzen.
+  // Mochi ('a'): schmale weiße Blesse, die zur weißen Schnauze breiter wird, rosa Nase, weiße Brust, lange weiße Vorderbeine mit rosa Ballen.
+  // Nori ('b'): Gesicht fast ganz schwarz, kleiner weißer Kinnfleck, weißer Zickzack-Streifen auf der Brust, weiße Socken, buschiger Schwanz.
   let gid = 0;
-  const FUR = '#1e1d22', FUR2 = '#34323b', CREAM = '#f3efe6';
-  function catFace(v, eye) {
+  const FUR = '#1b1a1f', FUR2 = '#302e36', CREAM = '#f5f2ea', PINK = '#e7a3ad';
+  function catFace(v) {
     const k = 'g' + (gid++);
     const white = v === 'a'
-      ? `<path d="M50 34 C46 44 38 54 35 62 C31 74 38 86 50 86 C62 86 69 74 65 62 C62 54 54 44 50 34Z" fill="url(#${k}w)"/>`
-      : `<path d="M44 78 C45 74 55 74 56 78 C55 82 45 82 44 78Z" fill="url(#${k}w)"/>`;
+      ? `<path d="M50 36 C48.6 45 47.4 53 45 60 C37 63 33 72 37 80 C41 87 59 87 63 80 C67 72 63 63 55 60 C52.6 53 51.4 45 50 36Z" fill="url(#${k}w)"/>`
+      : `<path d="M45 83 C46 80 54 80 55 83 C54 86.5 46 86.5 45 83Z" fill="url(#${k}w)"/>`;
+    const nose = v === 'a' ? PINK : '#3a363f';
     return `<defs>
       <radialGradient id="${k}f" cx=".45" cy=".35" r=".75"><stop offset="0" stop-color="${FUR2}"/><stop offset="1" stop-color="${FUR}"/></radialGradient>
       <linearGradient id="${k}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${CREAM}"/></linearGradient>
-      <radialGradient id="${k}e" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#f4e7a1"/><stop offset=".6" stop-color="${eye}"/><stop offset="1" stop-color="#5d6b2c"/></radialGradient></defs>
+      <radialGradient id="${k}e" cx=".5" cy=".5" r=".55"><stop offset=".55" stop-color="#e9c75c"/><stop offset=".85" stop-color="#c99a2e"/><stop offset="1" stop-color="#7d5d16"/></radialGradient></defs>
       <path d="M18 50 C16 40 17 26 20 14 C27 18 34 25 38 30 C45 28 55 28 62 30 C66 25 73 18 80 14 C83 26 84 40 82 50 C86 62 82 76 72 84 C64 90 57 92 50 92 C43 92 36 90 28 84 C18 76 14 62 18 50Z" fill="url(#${k}f)"/>
-      <path d="M24 22 C27 25 31 29 33 32 L25 38 C24 33 23 27 24 22Z M76 22 C73 25 69 29 67 32 L75 38 C76 33 77 27 76 22Z" fill="#8a6f72" opacity=".75"/>
+      <path d="M24 22 C27 25 31 29 33 32 L25 38 C24 33 23 27 24 22Z M76 22 C73 25 69 29 67 32 L75 38 C76 33 77 27 76 22Z" fill="#6e5a5e" opacity=".8"/>
       <path d="M24 24 l3 6 M26 23 l2 7 M76 24 l-3 6 M74 23 l-2 7" stroke="#d9d2c8" stroke-width=".8" opacity=".6"/>
       ${white}
-      <path d="M27 57 C30 51 39 50 43 56 C40 61 31 62 27 57Z" fill="url(#${k}e)"/><path d="M57 56 C61 50 70 51 73 57 C69 62 60 61 57 56Z" fill="url(#${k}e)"/>
-      <ellipse cx="35.5" cy="56.6" rx="2" ry="4.4" fill="#141317"/><ellipse cx="64.5" cy="56.6" rx="2" ry="4.4" fill="#141317"/>
-      <circle cx="33.8" cy="54.6" r="1.4" fill="#fff" opacity=".9"/><circle cx="62.8" cy="54.6" r="1.4" fill="#fff" opacity=".9"/>
-      <path d="M26.5 56.5 C30 50.5 39 50 43.5 55.5 M56.5 55.5 C61 50 70 50.5 73.5 56.5" stroke="#0c0b0e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-      <path d="M47.2 67 Q50 65.6 52.8 67 Q51.2 69.6 50 70 Q48.8 69.6 47.2 67Z" fill="#b98583"/>
-      <path d="M50 70 L50 72.5 M50 72.5 Q47.5 75 45 74 M50 72.5 Q52.5 75 55 74" stroke="${v === 'a' ? '#5a5560' : '#7a7480'}" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+      <ellipse cx="35" cy="55.5" rx="7.6" ry="7.2" fill="url(#${k}e)"/><ellipse cx="65" cy="55.5" rx="7.6" ry="7.2" fill="url(#${k}e)"/>
+      <circle cx="35" cy="55.8" r="5" fill="#141317"/><circle cx="65" cy="55.8" r="5" fill="#141317"/>
+      <circle cx="33" cy="53.6" r="1.6" fill="#fff" opacity=".95"/><circle cx="63" cy="53.6" r="1.6" fill="#fff" opacity=".95"/>
+      <circle cx="37" cy="58" r=".7" fill="#fff" opacity=".7"/><circle cx="67" cy="58" r=".7" fill="#fff" opacity=".7"/>
+      <path d="M27 51.5 C30 47.5 40 47.5 43 51.5 M57 51.5 C60 47.5 70 47.5 73 51.5" stroke="#0c0b0e" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <path d="M46.6 68.5 Q50 66.8 53.4 68.5 Q51.6 72 50 72.4 Q48.4 72 46.6 68.5Z" fill="${nose}"/>
+      <path d="M50 72.4 L50 74.6 M50 74.6 Q47.6 77 45.2 76 M50 74.6 Q52.4 77 54.8 76" stroke="${v === 'a' ? '#6d6772' : '#6d6772'}" stroke-width="1.1" fill="none" stroke-linecap="round"/>
       <path d="M22 44 q3 -1 5 1 M24 48 q3 -1 5 1 M78 44 q-3 -1 -5 1 M76 48 q-3 -1 -5 1" stroke="${FUR2}" stroke-width="1.2" fill="none" stroke-linecap="round" opacity=".9"/>
-      <path d="M8 66 Q20 66 34 70 M9 73 Q21 71 34 73 M92 66 Q80 66 66 70 M91 73 Q79 71 66 73" stroke="#e9e5dc" stroke-width=".9" fill="none" stroke-linecap="round" opacity=".8"/>`;
+      <path d="M6 64 Q20 65 35 71 M7 72 Q21 70 35 74 M9 80 Q22 76 36 76 M94 64 Q80 65 65 71 M93 72 Q79 70 65 74 M91 80 Q78 76 64 76" stroke="#ece8df" stroke-width=".8" fill="none" stroke-linecap="round" opacity=".85"/>`;
   }
 
   // Profilbild ohne eigenes Bild: Katze im Personenkreis (abwechselnd Mochi und Nori)
   function catHead(fill, size = 34, v = 'a') {
     return `<svg class="ava" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">
-      <circle cx="50" cy="50" r="50" fill="${fill}"/><g transform="translate(6 6) scale(.88)">${catFace(v, '#c7b955')}</g></svg>`;
+      <circle cx="50" cy="50" r="50" fill="${fill}"/><g transform="translate(6 6) scale(.88)">${catFace(v)}</g></svg>`;
   }
 
-  function sittingCat(x, y, v, eye, tailCls) {
+  function sittingCat(x, y, v, tailCls) {
     const k = 'b' + (gid++);
-    const chest = v === 'a'
-      ? `<path d="M38 88 C34 100 35 118 42 130 L58 130 C65 118 66 100 62 88 C56 92 44 92 38 88Z" fill="${CREAM}"/>`
-      : `<path d="M46 96 C47 92 53 92 54 96 C53 101 47 101 46 96Z" fill="${CREAM}"/>`;
-    const paw = v === 'a' ? CREAM : FUR;
+    const body = `<path d="M26 84 C18 98 16 120 22 134 C30 140 70 140 78 134 C84 120 82 98 74 84 C66 80 34 80 26 84Z" fill="url(#${k})"/>`;
+    const front = v === 'a'
+      // Mochi: große weiße Brust, lange weiße Vorderbeine, rosa Ballen am rechten Pfötchen
+      ? `<path d="M36 86 C32 98 33 114 38 124 L62 124 C67 114 68 98 64 86 C57 91 43 91 36 86Z" fill="${CREAM}"/>
+         <path d="M33 104 C31 116 31 128 33 138 L45 138 C46 128 46 114 44 104Z M67 104 C69 116 69 128 67 138 L55 138 C54 128 54 114 56 104Z" fill="${CREAM}"/>
+         <path d="M45 108 C46 118 46 128 45 136 M55 108 C54 118 54 128 55 136" stroke="#d8d2c6" stroke-width="1.2" fill="none"/>
+         <ellipse cx="39" cy="138" rx="8.5" ry="4.8" fill="${CREAM}"/><ellipse cx="61" cy="138" rx="8.5" ry="4.8" fill="${CREAM}"/>
+         <ellipse cx="61" cy="139" rx="3" ry="1.8" fill="${PINK}"/><circle cx="57" cy="136.6" r="1.1" fill="${PINK}"/><circle cx="61" cy="135.8" r="1.1" fill="${PINK}"/><circle cx="65" cy="136.6" r="1.1" fill="${PINK}"/>`
+      // Nori: schwarze Beine mit weißen Socken, weißer Zickzack-Streifen auf der Brust
+      : `<path d="M46 88 C50 94 44 98 50 104 C56 110 48 114 52 120 C54 124 48 126 50 130 C46 126 50 122 46 118 C42 112 50 108 44 102 C40 96 46 92 46 88Z" fill="${CREAM}"/>
+         <path d="M33 104 C31 116 31 128 33 138 L45 138 C46 128 46 114 44 104Z M67 104 C69 116 69 128 67 138 L55 138 C54 128 54 114 56 104Z" fill="${FUR2}" opacity=".55"/>
+         <path d="M31 132 C31 128 47 128 47 132 L47 139 L31 139Z M53 132 C53 128 69 128 69 132 L69 139 L53 139Z" fill="${CREAM}"/>
+         <ellipse cx="39" cy="138.5" rx="8.5" ry="4.6" fill="${CREAM}"/><ellipse cx="61" cy="138.5" rx="8.5" ry="4.6" fill="${CREAM}"/>`;
+    const tail = v === 'a'
+      ? `<path class="${tailCls}" d="M74 132 C96 132 108 116 104 96 C102 86 94 84 92 90 C98 104 92 120 72 122Z" fill="${FUR}"/>`
+      : `<path class="${tailCls}" d="M72 134 C100 136 116 116 110 92 C107 80 96 78 92 86 C100 102 94 118 70 120Z" fill="${FUR}"/>
+         <path d="M98 90 l5 -3 M103 98 l6 -2 M104 108 l6 0 M100 118 l5 3" stroke="${FUR2}" stroke-width="1.4" stroke-linecap="round"/>`;
     return `<g transform="translate(${x} ${y})">
       <defs><linearGradient id="${k}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${FUR}"/><stop offset=".55" stop-color="${FUR2}"/><stop offset="1" stop-color="${FUR}"/></linearGradient></defs>
-      <path class="${tailCls}" d="M74 132 C96 132 108 116 104 96 C102 86 94 84 92 90 C98 104 92 120 72 122Z" fill="${FUR}"/>
-      <path d="M26 84 C18 98 16 120 22 134 C30 140 70 140 78 134 C84 120 82 98 74 84 C66 80 34 80 26 84Z" fill="url(#${k})"/>
-      ${chest}
-      <path d="M36 104 C34 116 34 126 36 134 M64 104 C66 116 66 126 64 134" stroke="#0f0e12" stroke-width="1.4" fill="none" opacity=".6"/>
-      <ellipse cx="40" cy="136" rx="8" ry="4.6" fill="${paw}"/><ellipse cx="60" cy="136" rx="8" ry="4.6" fill="${paw}"/>
-      ${catFace(v, eye)}</g>`;
+      ${tail}${body}${front}
+      ${catFace(v)}</g>`;
   }
   const HERO = `<svg class="hero" viewBox="0 0 260 210" role="img" aria-label="Zwei Tuxedo-Katzen sitzen in einem Weidenkorb">
     <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe4ec"/><stop offset=".62" stop-color="#eef3e6"/><stop offset=".62" stop-color="#a9c58e"/><stop offset="1" stop-color="#86a96f"/></linearGradient>
@@ -116,7 +128,7 @@
     <circle cx="130" cy="98" r="96" fill="url(#sky)"/>
     <g clip-path="url(#circ)"><path d="M40 52 q12 -10 26 -2 q10 -8 20 2 q-6 8 -46 0z" fill="#fff" opacity=".9"/><path d="M168 36 q10 -8 22 -2 q8 -6 16 2 q-4 6 -38 0z" fill="#fff" opacity=".85"/>
       <path d="M34 120 q40 -14 96 -6 q50 -8 98 6 v40 h-194z" fill="#97b87d" opacity=".7"/></g>
-    ${sittingCat(26, 2, 'a', '#c7b955', 'tail')}${sittingCat(130, 14, 'b', '#d8a64a', 'tail t2')}
+    ${sittingCat(26, 2, 'a', 'tail')}${sittingCat(130, 14, 'b', 'tail t2')}
     <path d="M26 148 h208 l-14 58 h-180z" fill="#c9a36b"/>
     <path d="M30 160 h200 M34 174 h192 M38 188 h184" stroke="#a9834e" stroke-width="3"/>
     <path d="M60 150 v54 M92 150 v56 M130 150 v56 M168 150 v56 M200 150 v54" stroke="#b48d58" stroke-width="4"/>
@@ -310,11 +322,14 @@
     }
     let extra = '';
     // Jede Erledigung = ein Stempel auf der Kachel. Stempel antippen entfernt ihn.
-    // Jede Erledigung = ein Stempel, in Reihenfolge. Antippen öffnet die Detailansicht.
+    // Stempel in Reihenfolge: frühere nur als kleine Badges (Person), der letzte voll mit Name und Zeit.
+    // Antippen öffnet die Detailansicht.
     const entries = st.entries.length ? '<div class="entries">' + st.entries.map((e, i) => {
       const day = DAYS[(H.parseYmd(e.d).getDay() + 6) % 7];
       const nm = H.personName(state, e.by);
-      return `<button class="stamp" style="--pc:${color(e.by)};--rot:${(i % 3 - 1) * 4}deg" data-detail="${esc(t.id)}" aria-label="Stempel von ${esc(nm)}, ${day}${e.at ? ' ' + esc(e.at) : ''}. Antippen für Details">${avatar(e.by, 22)}<span>${esc(nm)} · ${day}${e.at ? ' ' + esc(e.at) : ''}</span></button>`;
+      const label = `Stempel von ${esc(nm)}, ${day}${e.at ? ' ' + esc(e.at) : ''}. Antippen für Details`;
+      if (i < st.entries.length - 1) return `<button class="stamp mini" style="--pc:${color(e.by)}" data-detail="${esc(t.id)}" aria-label="${label}" title="${esc(nm)}">${avatar(e.by, 24)}</button>`;
+      return `<button class="stamp last" style="--pc:${color(e.by)}" data-detail="${esc(t.id)}" aria-label="${label}">${avatar(e.by, 22)}<span>${esc(nm)} · ${day}${e.at ? ' ' + esc(e.at) : ''}</span></button>`;
     }).join('') + '</div>' : '';
     const rest = st.kind === 'interval' && !st.due && !st.complete;
     const frac = t.freq === 'x2' ? `<span class="frac">${st.n}/2</span>` : st.n && t.freq !== 'w' && st.kind !== 'interval' ? `<span class="frac">${st.n}×</span>` : '';
