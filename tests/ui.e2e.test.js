@@ -67,7 +67,7 @@ test('Zuständigkeit: „wer?“ wechselt, Bereich übernehmen setzt alle', asyn
 test('Einstellungen: Personen hinzufügen/umbenennen, Aufgaben anlegen/löschen', async () => {
   const { page, errors } = await open(browser, fresh());
   await page.getByRole('button', { name: /Person A/ }).click();
-  await page.locator('#settings').click();
+  await page.locator('#menu').click(); await page.locator('#settings').click();
   await page.fill('#newperson', 'Oma');
   await page.locator('#addperson').click();
   await page.fill('#name-p1', 'Anna'); await page.locator('#name-p1').dispatchEvent('change');
@@ -100,7 +100,7 @@ test('Mein Profil: Namen ändern, Emoji wählen, eigenes Bild hochladen', async 
   fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
   const { page, errors } = await open(browser, fresh());
   await page.getByRole('button', { name: /Person A/ }).click();
-  await page.locator('#profile').click();
+  await page.locator('#menu').click(); await page.locator('#profile').click();
   await page.fill('#myname', 'Kiki'); await page.locator('#myname').dispatchEvent('change');
   await page.locator('[data-emoji="🦊"]').click();
   assert.match(await page.locator('.pbig').textContent(), /🦊/);
@@ -129,12 +129,12 @@ test('Aufwand: Punkte ändern wirkt sofort auf Punktestand, Symbole sichtbar', a
   assert.match(await page.locator('[data-area="katzen"] .fold').textContent(), /🐱/);
   await stamp(page, 'shower');
   assert.equal(await page.locator('.score .num').first().textContent(), '3');
-  await page.locator('#cfg').click();
+  await page.locator('#menu').click(); await page.locator('#cfg').click();
   await page.selectOption('[data-min="shower"]', '45');           // 4 Punkte
   await page.locator('[data-dis="shower"][data-v="3"]').click();   // unbeliebt → 5
   assert.equal(await page.locator('[data-cfg="shower"] .badge').textContent(), '5 Pkt');
   await page.locator('#cfgclose').click();
-  await page.locator('#settings').click();
+  await page.locator('#menu').click(); await page.locator('#settings').click();
   await page.fill('#newicon', '🪞'); await page.fill('#newtask', 'Spiegel');
   await page.selectOption('#newpts', '4'); await page.locator('#addtask').click();
   await page.locator('#close').click();
@@ -149,7 +149,7 @@ test('Aufwand: Punkte ändern wirkt sofort auf Punktestand, Symbole sichtbar', a
 test('Konfigurator: Vorschlag wiederherstellen', async () => {
   const { page, errors } = await open(browser, fresh());
   await page.getByRole('button', { name: /Person A/ }).click();
-  await page.locator('#cfg').click();
+  await page.locator('#menu').click(); await page.locator('#cfg').click();
   await page.locator('[data-dis="litter"][data-v="1"]').click();
   assert.equal(await page.locator('[data-cfg="litter"] .badge').textContent(), '1 Pkt');
   await page.locator('#cfgreset').click();
@@ -168,7 +168,7 @@ test('Diagnose: Fehler wird protokolliert, Hinweis erscheint einmal, Bericht-Lin
   await page.evaluate(() => { window.__db.doc = (p => { const d = p; return path => ({ ...d(path), set: async () => { throw { code: 'unavailable', message: 'Testausfall' }; } }); })(window.__db.doc); });
   await page.locator('[data-stamp="shower"]').click();
   await page.waitForFunction(() => /fehlgeschlagen/.test(document.querySelector('#save').textContent));
-  await page.locator('#settings').click(); await page.locator('#close').click(); // neu zeichnen
+  await page.locator('#menu').click(); await page.locator('#settings').click(); await page.locator('#close').click(); // neu zeichnen
   assert.equal(await page.locator('.errbar').count(), 1, 'Hinweis „Es gab einen Fehler“');
   const href = await page.locator('#errya').getAttribute('href');
   assert.match(href, /^https:\/\/github\.com\/heldmanc\/Household-app-\/issues\/new\?labels=diagnose&title=Diagnose%20/);
@@ -176,7 +176,7 @@ test('Diagnose: Fehler wird protokolliert, Hinweis erscheint einmal, Bericht-Lin
   assert.doesNotMatch(decodeURIComponent(href), /Dusche|Person A/, 'keine Inhalte im Bericht');
   await page.locator('#errno').click();
   assert.equal(await page.locator('.errbar').count(), 0, 'nach „Nein“ weg');
-  await page.locator('#settings').click();
+  await page.locator('#menu').click(); await page.locator('#settings').click();
   assert.match(await page.locator('#diag').textContent(), /Unser Haushalt \d+\.\d+\.\d+[\s\S]*Testausfall/);
   assert.equal(await page.locator('#report').count(), 1);
 });
@@ -210,7 +210,7 @@ test('Kompakter Kopf: Profilbild oben rechts, Punkte insgesamt als Chips, Erklä
   assert.equal(await page.locator('.score .num').first().textContent(), '5', 'insgesamt 3 + 2');
   assert.match(await page.locator('.score .wk').first().getAttribute('aria-label'), /\+2 diese Woche/);
   assert.equal(await page.locator('.score.lead').count(), 1, 'Krone für die Führung');
-  await page.locator('#profile').click();
+  await page.locator('#menu').click(); await page.locator('#profile').click();
   assert.equal(await page.locator('#ph').count(), 1, 'Profilbild öffnet Profil');
   await page.keyboard.press('Escape');
   await page.locator('#explain').click();

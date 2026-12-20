@@ -12,7 +12,7 @@ test('Journey: Zwei Personen teilen sich eine Woche auf zwei Geräten', async ()
   // Anna richtet ein
   const a = await open(browser, writePage(H.buildDoc(H.defaultState()), 'tmp-j1.html'), { uid: 'uid-anna' });
   await a.page.getByRole('button', { name: /Person A/ }).click();
-  await a.page.locator('#settings').click();
+  await a.page.locator('#menu').click(); await a.page.locator('#settings').click();
   await a.page.fill('#name-p1', 'Anna'); await a.page.locator('#name-p1').dispatchEvent('change');
   await a.page.fill('#name-p2', 'Ben'); await a.page.locator('#name-p2').dispatchEvent('change');
   await a.page.locator('#close').click();
@@ -41,14 +41,14 @@ test('Journey: Zwei Personen teilen sich eine Woche auf zwei Geräten', async ()
 test('Journey: Haushalt mit drei Personen, eine zieht wieder aus', async () => {
   const { page, errors } = await open(browser, writePage(H.buildDoc(H.defaultState()), 'tmp-j3.html'));
   await page.getByRole('button', { name: /Person A/ }).click();
-  await page.locator('#settings').click();
+  await page.locator('#menu').click(); await page.locator('#settings').click();
   await page.fill('#newperson', 'Mitbewohnerin'); await page.locator('#addperson').click();
   await page.locator('#close').click();
   await page.locator('[data-claim="glass"]').click(); // ich
   await page.locator('[data-claim="glass"]').click(); // Person B
   await page.locator('[data-claim="glass"]').click(); // Mitbewohnerin
   assert.match(await page.locator('[data-claim="glass"]').textContent(), /Mitbewohnerin/);
-  await page.locator('#settings').click();
+  await page.locator('#menu').click(); await page.locator('#settings').click();
   await page.locator('[data-rmperson="p3"]').click();
   await page.locator('#close').click();
   assert.equal(await page.locator('[data-claim="glass"]').textContent(), '+ zuständig');
@@ -75,7 +75,7 @@ test('Nur mit Tastatur bedienbar', async () => {
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelectorAll('[data-task="lunch"] .stamp').length === 1);
   assert.equal(await page.locator('[data-task="lunch"] .stamp').count(), 1);
-  await page.locator('#settings').focus(); await page.keyboard.press('Enter');
+  await page.locator('#menu').focus(); await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#overlay').count(), 0);
 });

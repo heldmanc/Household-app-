@@ -11,13 +11,13 @@
 
   const stateEl = $('#state');
   let state = H.readState(stateEl ? stateEl.textContent : '');
-  let ui = { off: 0, filter: 'all', settings: false, profile: false, cfg: false, detail: null, explain: false, review: false };
+  let ui = { off: 0, filter: 'all', settings: false, profile: false, cfg: false, detail: null, explain: false, review: false, menu: false };
   let me = null, uid = null, mode = 'local'; // mode: 'account' | 'local'
   let artifact = null, saveTimer = null, saveState = 'idle';
   const hot = window.claude && window.claude.hot;
 
   // ---------- Diagnose (Standard aller Apps) ----------
-  const VERSION = '1.7.0';
+  const VERSION = '1.9.0';
   const REPO = 'heldmanc/Household-app-';
   const ERR_KEY = 'hh-errs', SEEN_KEY = 'hh-errs-seen';
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -384,7 +384,7 @@
     <header class="band"><div class="wrap">
       <div class="top">
         <h1>Unser Haushalt<svg class="bow" viewBox="0 0 40 22" aria-hidden="true"><path d="M20 11 L2 1 Q0 11 2 21Z M20 11 L38 1 Q40 11 38 21Z" fill="#e9b949"/><circle cx="20" cy="11" r="4.5" fill="#fff"/></svg></h1>
-        <button class="me hello" id="profile" title="Mein Profil">${avatar(me, 46)}<span class="sr">Hallo <b>${esc(meP ? meP.name : '')}</b>, Profil bearbeiten</span></button>
+        <button class="me hello gear" id="menu" title="Einstellungen" aria-label="Einstellungen">⚙️<span class="sr">Hallo <b>${esc(meP ? meP.name : '')}</b>, Einstellungen</span></button>
       </div>
       <div class="hrow">
         <div class="scores" aria-label="Punkte insgesamt">${state.people.map(p => `<div class="score ${tot[p.id] && tot[p.id] === best && state.people.length > 1 ? 'lead' : ''}" style="--pc:${color(p.id)}">
@@ -404,16 +404,31 @@
         ${rs !== 'soon' ? '<button class="btn" id="reviewdone">Besprochen ✓</button>' : ''}<button class="btn ghost" id="review2">Ändern</button></div>` : ''}
       <div class="tools" role="toolbar">
         ${[['all', 'Alle'], ['mine', 'Meine'], ['open', 'Offen']].map(([k, l]) => `<button class="chip" data-filter="${k}" aria-pressed="${ui.filter === k}">${l}</button>`).join('')}
-        <button class="chip ghosty" id="foldall">${collapsed.size >= state.areas.length ? '⇣ Auf' : '⇡ Zu'}</button>
+        <button class="chip ghosty" id="foldall">${collapsed.size >= state.areas.length ? 'Expand' : 'Collapse'}</button>
         <span class="grow"></span><span class="save" id="save" role="status"></span>
-        <button class="chip" id="cfg">⭐ Punkte</button>
-        <button class="chip icon" id="settings" aria-label="Einstellungen" title="Einstellungen">⚙️</button>
       </div>
       <div class="areas">${areas || `<div class="empty">${catHead('#e9b949', 80)}<p>${empty}</p></div>`}</div>
     </main>
-    ${ui.settings ? settings() : ''}${ui.profile ? profile() : ''}${ui.cfg ? configurator() : ''}${ui.detail ? detail() : ''}${ui.explain ? explainer() : ''}${ui.review ? reviewSheet() : ''}
+    ${ui.settings ? settings() : ''}${ui.profile ? profile() : ''}${ui.cfg ? configurator() : ''}${ui.detail ? detail() : ''}${ui.explain ? explainer() : ''}${ui.review ? reviewSheet() : ''}${ui.menu ? menuSheet() : ''}
     <div id="toast" class="toast" role="status"></div>`;
     setSave();
+  }
+
+  // Ein Zahnrad für alles: Profil, Punkte, Personen & Aufgaben, Check-in, Erklärung, Diagnose
+  function menuSheet() {
+    const meP = state.people.find(p => p.id === me);
+    const item = (id, ico, t, sub) => `<button class="mitem" id="${id}"><span class="mico" aria-hidden="true">${ico}</span><span><b>${t}</b><span class="mini">${sub}</span></span><span aria-hidden="true">›</span></button>`;
+    return `<div class="overlay" id="overlay"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mh">
+      <div class="row"><h2 id="mh" style="flex:1">Einstellungen</h2><button class="btn ghost" id="mclose">Fertig</button></div>
+      <div class="mme">${avatar(me, 48)}<b>${esc(meP ? meP.name : '')}</b></div>
+      <div class="mlist">
+        ${item('profile', '👤', 'Mein Profil', 'Name, Emoji oder Foto')}
+        ${item('cfg', '⭐', 'Punkte', 'Aufwand der Aufgaben gemeinsam festlegen')}
+        ${item('settings', '👥', 'Personen & Aufgaben', 'Mitbewohner, neue Aufgaben, Diagnose, Abmelden')}
+        ${item('review', '🗓️', 'Haushalts-Check', state.review ? 'Nächster: ' + fmtLong(state.review) : 'Termin planen')}
+        ${item('explain', '❓', "So funktioniert's", 'Stempel, Punkte, Übernehmen')}
+      </div>
+    </div></div>`;
   }
 
   // So funktioniert's: alles, was man als Nutzer wissen muss
@@ -532,7 +547,7 @@
     if (e.target.closest && e.target.closest('#errya, #report')) { ls.set(SEEN_KEY, ls.get(ERR_KEY, []).length); setTimeout(render, 50); return; }
     const b = e.target.closest('button');
     if (!b) {
-      if (e.target.id === 'overlay') { ui.settings = ui.profile = ui.cfg = ui.explain = ui.review = false; ui.detail = null; render(); return; }
+      if (e.target.id === 'overlay') { ui.settings = ui.profile = ui.cfg = ui.explain = ui.review = ui.menu = false; ui.detail = null; render(); return; }
       const tile = e.target.closest('.task[data-task]');
       if (tile) { const w = tile.querySelector('[data-stamp]'); if (w) w.click(); } // ganze Kachel = „wer?“
       return;
@@ -563,14 +578,16 @@
       case 'prev': ui.off--; return render();
       case 'next': ui.off++; return render();
       case 'now': ui.off = 0; return render();
-      case 'settings': ui.settings = true; return render();
+      case 'menu': ui.menu = true; return render();
+      case 'mclose': ui.menu = false; return render();
+      case 'settings': ui.menu = false; ui.settings = true; return render();
       case 'close': ui.settings = false; return render();
       case 'logout': return doLogout();
-      case 'cfg': ui.cfg = true; return render();
+      case 'cfg': ui.menu = false; ui.cfg = true; return render();
       case 'dclose': ui.detail = null; return render();
-      case 'explain': ui.explain = true; return render();
+      case 'explain': ui.menu = false; ui.explain = true; return render();
       case 'eclose': ui.explain = false; return render();
-      case 'review': case 'review2': ui.review = true; return render();
+      case 'review': case 'review2': ui.menu = false; ui.review = true; return render();
       case 'rclose': ui.review = false; return render();
       case 'rsave': return act(() => H.setReview(state, $('#rdate').value), 'Check-in gespeichert');
       case 'rdel': return act(() => H.setReview(state, null), 'Termin gelöscht');
@@ -580,7 +597,7 @@
       case 'copydiag': try { navigator.clipboard.writeText(diagText()).then(() => toast('Kopiert'), () => toast('Kopieren nicht möglich')); } catch (e) { toast('Kopieren nicht möglich'); } return;
       case 'cfgclose': ui.cfg = false; return render();
       case 'cfgreset': return act(() => H.resetEffort(state), 'Vorschlag wiederhergestellt');
-      case 'profile': ui.profile = true; return render();
+      case 'profile': ui.menu = false; ui.profile = true; return render();
       case 'pclose': ui.profile = false; return render();
       case 'pcat': return act(() => H.setAvatar(state, me, null), 'Wieder Katze');
       case 'pupload': return $('#pfile').click();
@@ -600,7 +617,7 @@
       shrink(e.target.files[0]).then(img => act(() => H.setAvatar(state, me, { img }), 'Schickes Foto!')).catch(err => toast(err.message));
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && (ui.settings || ui.profile || ui.cfg || ui.detail || ui.explain || ui.review)) { ui.settings = ui.profile = ui.cfg = ui.explain = ui.review = false; ui.detail = null; render(); }
+    if (e.key === 'Escape' && (ui.settings || ui.profile || ui.cfg || ui.detail || ui.explain || ui.review || ui.menu)) { ui.settings = ui.profile = ui.cfg = ui.explain = ui.review = ui.menu = false; ui.detail = null; render(); }
     if (e.key === 'Enter' && e.target.id === 'newtask') $('#addtask').click();
     if (e.key === 'Enter' && e.target.id === 'newperson') $('#addperson').click();
   });
@@ -612,7 +629,7 @@
 
   // ---------- Start ----------
   function start(saved) {
-    if (saved && typeof saved.off === 'number') ui = { ...ui, ...saved, settings: !!saved.settings, profile: !!saved.profile, cfg: !!saved.cfg, detail: saved.detail || null, explain: !!saved.explain, review: !!saved.review, off: 0 };
+    if (saved && typeof saved.off === 'number') ui = { ...ui, ...saved, settings: !!saved.settings, profile: !!saved.profile, cfg: !!saved.cfg, detail: saved.detail || null, explain: !!saved.explain, review: !!saved.review, menu: !!saved.menu, off: 0 };
     if (hot) hot.snapshot(() => ui);
     try { const l = localStorage.getItem('hh-me'); if (l) me = l; } catch (e) {}
     render();
