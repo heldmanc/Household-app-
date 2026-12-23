@@ -193,6 +193,7 @@ test('Journey: Vertippt bei „Fertig“: sofort und später zurücknehmen, auch
   await page.waitForTimeout(600); // Abgleich zeichnet neu, der Knopf muss bleiben
   const box = await page.locator('#undo').boundingBox();
   assert.ok(box.height >= 40 && box.x >= 0 && box.x + box.width <= 360, 'Knopf passt aufs Handy');
+  assert.equal(await page.evaluate(() => { const r = q => document.querySelector('[data-area="bad"] ' + q).getBoundingClientRect(), l = r('.load'), k = r('[data-unfinish]'); return l.right <= k.left || l.bottom <= k.top; }), true, 'Knopf überdeckt die Punkte nicht');
   if (process.env.BILD) await page.screenshot({ path: process.env.BILD });
   await page.locator('#undo').click();
   assert.equal(await total(), '0'); assert.equal(await page.locator('[data-finish="bad"]').count(), 1, 'wieder bei mir');

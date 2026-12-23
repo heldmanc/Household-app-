@@ -367,5 +367,9 @@ h1,.fold h2,.score .num,.sheet h2,.gate h1{font-family:"Lobster","Fredoka",Nunit
 
 /* Rückgängig in der Meldung */
 .toast{max-width:calc(100vw - 24px);width:max-content}
-.toast>span:not(.av){min-width:0}
+.toast{border-radius:26px}
+.toast>:first-child{flex:none}
+.arow{flex-wrap:wrap}
+.arow .load{flex:none}
+.arow .acts{margin-left:auto}
 #undo{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}

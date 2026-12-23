@@ -286,7 +286,7 @@
       const step = H.doneStep(state, r.state);
       setFinished(areaId, { w: H.ymd(ws()), by: me, ...step });
       commit(r.state);
-      toast((a ? a.name : 'Bereich') + ' geschafft! ' + r.added.length + ' Stempel, wieder frei', () => undo(step, areaId));
+      toast((a ? a.name : 'Bereich') + ' geschafft! ' + r.added.length + ' Stempel', () => undo(step, areaId));
     } catch (e) { logErr('abhaken', e); toast(e.message || 'Hat nicht geklappt'); }
   }
 
