@@ -191,6 +191,22 @@
     return { state: s, action: 'add', released };
   }
 
+  // Rückgängig: Was hat eine Erledigung geändert (neue Stempel, frei gewordene Zuständigkeiten)?
+  function doneStep(prev, next) {
+    const claims = {};
+    Object.keys(prev.claims).forEach(k => { if (next.claims[k] === undefined) claims[k] = prev.claims[k]; });
+    return { entries: next.done.slice(prev.done.length), claims };
+  }
+  // Nimmt genau diese Stempel zurück. Was inzwischen jemand anders übernommen hat, bleibt bei ihm.
+  function undoStep(state, step) {
+    let s = clone(state);
+    step.entries.forEach(e => { s = removeDone(s, e); });
+    Object.keys(step.claims).forEach(k => {
+      if (s.claims[k] === undefined && s.tasks.some(t => t.id === k) && s.people.some(p => p.id === step.claims[k])) s.claims[k] = step.claims[k];
+    });
+    return s;
+  }
+  const stepOpen = (state, step) => step.entries.some(e => state.done.some(x => x.t === e.t && x.by === e.by && x.d === e.d && (x.at || '') === (e.at || '')));
   function removeDone(state, entry) {
     const s = clone(state);
     const i = s.done.findIndex(x => x.t === entry.t && x.by === entry.by && x.d === entry.d && (x.at || '') === (entry.at || ''));
@@ -628,7 +644,7 @@
 
   const api = {
     FREQ, AREAS, defaultState, ymd, parseYmd, addDays, weekStart, daysBetween, isoWeek,
-    doneIn, taskStatus, markDate, tapTask, finishArea, history, addDone, removeDone, cycleClaim, areaOwner, claimArea,
+    doneIn, taskStatus, markDate, tapTask, finishArea, history, addDone, removeDone, doneStep, undoStep, stepOpen, cycleClaim, areaOwner, claimArea,
     addTask, removeTask, addArea, updateArea, removeArea, updateTask, renamePerson, setAvatar, MAX_IMG, addPerson, removePerson, personForUser, login, logout, personName, MAX_PEOPLE, taskIcon, areaIcon, ICONS, scores, scoresRange, totalScores, setTitle, appTitle, DEFAULT_TITLE, setReview, reviewStatus, nextReview, counts, taskPts, weeklyLoad, areaLoad, claimedLoad, setPts, EFFORT, MINUTES, calcPts, taskEffort, setEffort, resetEffort, openCount, visible, serialize, buildDoc, readState, migrate, configOf, toStampDocs, fromStampDocs, dbChanges
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -255,6 +255,14 @@
     el.hidden = false;
     el.textContent = { idle: '', pending: 'speichert …', saved: 'gespeichert', local: 'nur auf diesem Gerät, wird nicht geteilt', readonly: 'nur Lesen: keine Bearbeitungsrechte', error: 'Speichern fehlgeschlagen, bitte nochmal', full: 'Speicher voll', slow: 'Verbindung langsam, Daten evtl. nicht aktuell' }[saveState];
   }
+  // Zuletzt mit „Fertig“ abgehakte Bereiche, pro Gerät gemerkt: { Bereich: { w, by, entries, claims } }
+  const FIN_KEY = 'hh-fertig';
+  const finished = areaId => { const f = ls.get(FIN_KEY, {})[areaId]; return f && f.w === H.ymd(ws()) && f.by === me && H.stepOpen(state, f) ? f : null; };
+  const setFinished = (areaId, f) => { const all = ls.get(FIN_KEY, {}); if (f) all[areaId] = f; else delete all[areaId]; ls.set(FIN_KEY, all); };
+  function undo(step, areaId) {
+    if (areaId) setFinished(areaId, null);
+    act(() => H.undoStep(state, step), step.entries.length > 1 ? 'Zurückgenommen, ' + step.entries.length + ' Stempel entfernt' : 'Zurückgenommen');
+  }
   function act(fn, msg) {
     try { commit(fn(), msg); } catch (e) { toast(e.message || 'Hat nicht geklappt'); }
   }
@@ -265,7 +273,9 @@
       const n = new Date(), at = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
       const r = H.tapTask(state, taskId, me, H.markDate(ws(), today()), ui.off ? undefined : at);
       if (r.action === 'none') return toast('Schon erledigt von ' + H.personName(state, r.by));
-      commit(r.state, r.released ? 'Erledigt und wieder frei' : YAY[Math.floor(Math.random() * YAY.length)]);
+      const step = H.doneStep(state, r.state);
+      commit(r.state);
+      toast(r.released ? 'Erledigt und wieder frei' : YAY[Math.floor(Math.random() * YAY.length)], () => undo(step));
     } catch (e) { logErr('stempeln', e); toast(e.message || 'Hat nicht geklappt'); }
   }
   function finish(areaId) {
@@ -273,16 +283,32 @@
       const n = new Date(), at = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
       const r = H.finishArea(state, areaId, me, H.markDate(ws(), today()), ui.off ? undefined : at, ws());
       const a = state.areas.find(x => x.id === areaId);
-      commit(r.state, (a ? a.name : 'Bereich') + ' geschafft! ' + r.added.length + ' Stempel, wieder frei');
+      const step = H.doneStep(state, r.state);
+      setFinished(areaId, { w: H.ymd(ws()), by: me, ...step });
+      commit(r.state);
+      toast((a ? a.name : 'Bereich') + ' geschafft! ' + r.added.length + ' Stempel, wieder frei', () => undo(step, areaId));
     } catch (e) { logErr('abhaken', e); toast(e.message || 'Hat nicht geklappt'); }
   }
 
   let toastT;
-  function toast(msg) {
-    const t = $('#toast'); if (!t) return;
+  let toastNow = null; // überlebt das Neuzeichnen, sonst verschwindet „Rückgängig“ beim Abgleich
+  function toast(msg, onUndo) {
+    toastNow = { msg, onUndo };
+    clearTimeout(toastT); toastT = setTimeout(() => { toastNow = null; const t = $('#toast'); if (t) t.classList.remove('show'); }, onUndo ? 8000 : 2200);
+    drawToast();
+  }
+  function drawToast() {
+    const t = $('#toast'); if (!t || !toastNow) return;
+    const { msg, onUndo } = toastNow;
     t.innerHTML = (me ? avatar(me, 30) : catHead('#ffb02e', 30)) + '<span></span>';
     t.querySelector('span').textContent = msg;
-    t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
+    if (onUndo) {
+      const b = document.createElement('button');
+      b.id = 'undo'; b.textContent = 'Rückgängig';
+      b.onclick = () => { toastNow = null; onUndo(); };
+      t.append(b);
+    }
+    t.classList.add('show');
   }
 
   // ---------- Anmeldung ----------
@@ -372,12 +398,13 @@
         : owner !== undefined
           ? `<span class="taken" title="Hat sich ${esc(H.personName(state, owner))} vorgenommen">${avatar(owner, 22)}${esc(H.personName(state, owner))} ist dran</span>`
           : `<button class="take" data-take="${esc(a.id)}" aria-label="${esc(a.name)} übernehmen">Übernehmen</button>`;
+      const back = owner !== me && finished(a.id) ? `<button class="take" data-unfinish="${esc(a.id)}" aria-label="${esc(a.name)} doch nicht fertig, Stempel zurücknehmen">Doch nicht fertig</button>` : '';
       return `<section class="area ${shut ? 'shut' : ''}" style="--c:var(${AREA_VAR[a.color] || '--lilac'})" data-area="${esc(a.id)}">
         <div class="ahead">
           <button class="fold" data-fold="${esc(a.id)}" aria-expanded="${!shut}" aria-label="${esc(a.name)} ${shut ? 'aufklappen' : 'zuklappen'}">
             <span class="ico" aria-hidden="true">${esc(H.areaIcon(a))}</span><h2>${esc(a.name)}</h2>
             <span class="cnt">${doneN}/${all.length}</span><span class="chev" aria-hidden="true">${shut ? '▸' : '▾'}</span></button>
-          <div class="arow"><span class="load">≈ ${Math.round(H.areaLoad(state, a.id))} Pkt/Woche</span><span class="acts">${actions}</span></div>
+          <div class="arow"><span class="load">≈ ${Math.round(H.areaLoad(state, a.id))} Pkt/Woche</span><span class="acts">${back}${actions}</span></div>
           <div class="abar" aria-hidden="true"><i style="width:${Math.round(doneN / all.length * 100)}%"></i></div>
         </div>
         ${shut ? '' : tasks.map(t => taskRow(t, a, w)).join('')}</section>`;
@@ -417,7 +444,7 @@
     </main>
     ${ui.settings ? settings() : ''}${ui.profile ? profile() : ''}${ui.cfg ? configurator() : ''}${ui.detail ? detail() : ''}${ui.explain ? explainer() : ''}${ui.review ? reviewSheet() : ''}${ui.menu ? menuSheet() : ''}
     <div id="toast" class="toast" role="status"></div>`;
-    setSave();
+    setSave(); drawToast();
   }
 
   // Ein Zahnrad für alles: Profil, Punkte, Personen & Aufgaben, Check-in, Erklärung, Diagnose
@@ -445,7 +472,7 @@
       ${sec('🐾 Stempeln', 'Wenn du etwas erledigt hast, tippst du auf die Aufgabe oder auf „wer?“. Dein Stempel erscheint nach einer Sekunde, und du kannst sofort wieder stempeln. Jeder Stempel zählt, auch mehrmals am Tag. Der letzte Stempel zeigt Name und Uhrzeit, die früheren sind kleine Katzen-Badges. Antippen öffnet den Verlauf; dort kannst du einen Stempel löschen.')}
       ${sec('⭐ Punkte', 'Jede Aufgabe hat 1 bis 5 Punkte: nach Dauer (5 Min = 1 bis 1 Std+ = 5), unbeliebte Aufgaben +1, beliebte −1. Pro Stempel bekommst du die Punkte der Aufgabe. Oben stehen eure Punkte insgesamt, darunter was diese Woche dazukam. Die Krone trägt, wer gerade vorne liegt. Unter „Punkte“ stellt ihr die Werte gemeinsam ein.')}
       ${sec('📋 „Noch … offen“', 'Zählt die Aufgaben, die diese Woche noch fehlen: wöchentliche ohne Stempel, „2× pro Woche“ mit weniger als zwei, tägliche, solange nicht jeden Tag gestempelt wurde, und Aufgaben „alle 2/3 Wochen“ nur, wenn sie dran sind. „Nach Bedarf“ (z. B. Spülmaschine) ist nie offen. Die Woche beginnt am Montag.')}
-      ${sec('🙋 Übernehmen und Fertig', 'Mit „Übernehmen“ nimmst du dir einen ganzen Bereich vor, die anderen sehen „… ist dran“. Mit „✓ Fertig“ bekommt jede noch offene Aufgabe des Bereichs einen Stempel, und der Bereich ist wieder frei. „Abgeben“ gibt ihn ohne Stempel zurück. Bei einzelnen Aufgaben legst du mit „+ zuständig“ fest, wer sich kümmert; nach deinem eigenen Stempel ist sie wieder frei.')}
+      ${sec('🙋 Übernehmen und Fertig', 'Mit „Übernehmen“ nimmst du dir einen ganzen Bereich vor, die anderen sehen „… ist dran“. Mit „✓ Fertig“ bekommt jede noch offene Aufgabe des Bereichs einen Stempel, und der Bereich ist wieder frei. Vertippt? Direkt danach „Rückgängig“, später in der Woche „Doch nicht fertig“. „Abgeben“ gibt ihn ohne Stempel zurück. Bei einzelnen Aufgaben legst du mit „+ zuständig“ fest, wer sich kümmert; nach deinem eigenen Stempel ist sie wieder frei.')}
       ${sec('🗓️ Haushalts-Check', 'Legt ein Datum fest, an dem ihr kurz besprecht, ob alles fair läuft. Ein paar Tage vorher erinnert die App euch oben. Nach „Besprochen ✓“ schlägt sie den nächsten Termin in 4 Wochen vor. Ihr könnt den Termin auch in euren Kalender übernehmen.')}
       ${sec('🔄 Gemeinsam und live', 'Alles wird sofort gespeichert und erscheint ohne Neuladen bei allen, die die App offen haben. Jede Person meldet sich einmal an und wird danach über ihr Claude-Konto erkannt.')}
       ${sec('🛠️ Wenn etwas hakt', 'Unter Einstellungen → Diagnose kannst du mit einem Tipp einen Fehlerbericht an Claude schicken.')}
@@ -595,6 +622,7 @@
     if (d.claim) return act(() => H.cycleClaim(state, d.claim, me));
     if (d.take) { const mine = H.areaOwner(state, d.take) === me; return act(() => H.claimArea(state, d.take, me), mine ? 'Wieder frei' : 'Vorgenommen! Abhaken mit „✓ Fertig“'); }
     if (d.finish) return finish(d.finish);
+    if (d.unfinish) { const f = finished(d.unfinish); return f && undo(f, d.unfinish); }
     if (d.filter) { ui.filter = d.filter; return render(); }
     if (d.rmperson) return act(() => H.removePerson(state, d.rmperson), 'Person entfernt');
     if (d.dis) return act(() => H.setEffort(state, d.dis, { dislike: Number(d.v) }));

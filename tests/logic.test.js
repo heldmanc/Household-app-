@@ -452,3 +452,17 @@ test('Aufgaben bearbeiten: Name, Symbol, Rhythmus, in anderen Bereich verschiebe
   assert.throws(() => H.updateTask(s, 'plants', { icon: '<b>' }));
   assert.equal(H.updateTask(s, 'plants', { icon: '' }).tasks.find(x => x.id === 'plants').icon, undefined, 'leer = Standard-Symbol');
 });
+
+test('Fertig zurücknehmen: genau diese Stempel weg, Bereich wieder bei mir, Fremdes bleibt', () => {
+  const area = 'bad', ids = H.defaultState().tasks.filter(t => t.area === area).map(t => t.id);
+  let s = H.claimArea(H.defaultState(), area, 'p1');
+  s = H.addDone(s, ids[0], 'p2', '2026-12-16', '09:00');
+  const r = H.finishArea(s, area, 'p1', '2026-12-17', '18:00', H.weekStart(new Date(2026, 11, 17)));
+  const step = H.doneStep(s, r.state);
+  assert.equal(step.entries.length, r.added.length); assert.equal(H.stepOpen(r.state, step), true);
+  const later = H.addDone(r.state, ids[0], 'p2', '2026-12-18', '10:00');
+  const u = H.undoStep(later, step);
+  assert.deepEqual(u.done, [...s.done, later.done[later.done.length - 1]]); assert.equal(H.areaOwner(u, area), 'p1'); assert.equal(H.stepOpen(u, step), false);
+  assert.deepEqual(H.undoStep(u, step), u, 'zweimal schadet nicht');
+  assert.equal(H.areaOwner(H.undoStep(H.claimArea(r.state, area, 'p2'), step), area), 'p2', 'inzwischen übernommen bleibt übernommen');
+});

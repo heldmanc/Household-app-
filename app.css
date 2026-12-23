@@ -364,3 +364,8 @@ h1,.fold h2,.score .num,.sheet h2,.gate h1{font-family:"Lobster","Fredoka",Nunit
   .leaf select[data-tarea]{grid-column:3/5;grid-row:2}
   .leaf select{font-size:14px}
 }
+
+/* Rückgängig in der Meldung */
+.toast{max-width:calc(100vw - 24px);width:max-content}
+.toast>span:not(.av){min-width:0}
+#undo{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}

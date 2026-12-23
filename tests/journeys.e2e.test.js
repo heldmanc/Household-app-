@@ -183,3 +183,25 @@ test('Eigenständige App (ohne Claude): Stempel und Namen bleiben nach Neuladen 
   assert.equal(await page.locator('.score .num').first().textContent(), '3');
   assert.deepEqual(errors, []);
 });
+
+test('Journey: Vertippt bei „Fertig“: sofort und später zurücknehmen, auch mit Abgleich', async () => {
+  const { page, errors } = await open(browser, writePage(H.buildDoc(H.defaultState()), 'tmp-undo.html'), { uid: 'uid-anna', db: true, viewport: { width: 360, height: 740 } });
+  await page.getByRole('button', { name: /Person A/ }).click();
+  const total = () => page.locator('.score .num').first().textContent();
+  const fertig = async () => { await page.locator('[data-finish="bad"]').click(); await page.waitForFunction(() => document.querySelector('.score .num').textContent !== '0'); };
+  await page.locator('[data-take="bad"]').click(); await fertig();
+  await page.waitForTimeout(600); // Abgleich zeichnet neu, der Knopf muss bleiben
+  const box = await page.locator('#undo').boundingBox();
+  assert.ok(box.height >= 40 && box.x >= 0 && box.x + box.width <= 360, 'Knopf passt aufs Handy');
+  if (process.env.BILD) await page.screenshot({ path: process.env.BILD });
+  await page.locator('#undo').click();
+  assert.equal(await total(), '0'); assert.equal(await page.locator('[data-finish="bad"]').count(), 1, 'wieder bei mir');
+  await fertig(); await page.waitForTimeout(8300);
+  assert.equal(await page.locator('#toast.show').count(), 0);
+  await page.locator('[data-unfinish="bad"]').click();
+  assert.equal(await total(), '0'); assert.equal(await page.locator('[data-unfinish="bad"]').count(), 0);
+  await stamp(page, 'litter'); await page.locator('#undo').click();
+  assert.equal(await page.locator('[data-task="litter"] .stamp').count(), 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 360), true);
+  assert.deepEqual(errors, []);
+});
